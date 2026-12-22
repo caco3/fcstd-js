@@ -136,6 +136,7 @@ export class FcstdScene extends EventTarget {
 			await new Promise((r) => setTimeout(r)) // let the browser paint
 			if (this._disposed) return model
 			await this._ensureMesh(it, occt)
+			if (done === 1) this.fit() // show the first part in view while the rest loads
 		}
 		this.dispatchEvent(new CustomEvent('progress', { detail: { done: todo.length, total: todo.length, label: '' } }))
 		this.fit()
@@ -327,7 +328,23 @@ export class FcstdScene extends EventTarget {
 		if (dir.lengthSq() < 1e-6) dir.set(...VIEWS.iso)
 		const c = box.getCenter(new THREE.Vector3())
 		const r = box.getSize(new THREE.Vector3()).length() / 2 || 1
-		const dist = r / Math.sin((this.camera.fov * Math.PI) / 360)
+		// Tightest distance at which all eight corners of the box are inside the frustum
+		dir.normalize()
+		const up = this.camera.up
+		const right = new THREE.Vector3().crossVectors(up, dir)
+		if (right.lengthSq() < 1e-8) right.set(1, 0, 0)
+		right.normalize()
+		const vert = new THREE.Vector3().crossVectors(dir, right)
+		const tanV = Math.tan((this.camera.fov * Math.PI) / 360)
+		const tanH = tanV * this.camera.aspect
+		let dist = 0
+		const p = new THREE.Vector3()
+		for (let i = 0; i < 8; i++) {
+			p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c)
+			const z = p.dot(dir)
+			dist = Math.max(dist, z + Math.abs(p.dot(right)) / tanH, z + Math.abs(p.dot(vert)) / tanV)
+		}
+		dist = Math.max(dist * 1.08, r * 0.1)
 		this.camera.near = dist / 1000
 		this.camera.far = dist * 100
 		this.camera.updateProjectionMatrix()
