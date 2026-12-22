@@ -92,7 +92,11 @@ export function mountViewer(container, options = {}) {
 	const note = el('div', { className: 'fcstd-note fcstd-panel', hidden: true })
 	root.append(canvas, toolbar, treeEl, note)
 	// The scene sizes itself to the canvas's parent
-	const bg = () => getComputedStyle(root).getPropertyValue('--fcstd-bg').trim() || '#ffffff'
+	// The variable may be defined as var(--something-else): let the browser resolve it through a real property.
+	const probe = el('div', { hidden: true })
+	probe.style.backgroundColor = 'var(--fcstd-bg)'
+	root.append(probe)
+	const bg = () => getComputedStyle(probe).backgroundColor || '#ffffff'
 	const scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
 
 	let treeShown = options.showTree ?? root.clientWidth > 700
