@@ -22,27 +22,27 @@ const DEFAULT_LABELS = {
 }
 
 const CSS = `
-.fcstd-ui { --fcstd-bg: #ffffff; --fcstd-fg: #222222; --fcstd-muted: #6b7280; --fcstd-panel: #ffffff; --fcstd-border: #d5d9e2; --fcstd-accent: #2563eb; --fcstd-accent-text: #ffffff; --fcstd-radius: 10px;
-	position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--fcstd-bg); color: var(--fcstd-fg); font: 14px/1.4 system-ui, sans-serif; }
+.fcstd-ui { --_bg: var(--fcstd-bg, #ffffff); --_fg: var(--fcstd-fg, #222222); --_muted: var(--fcstd-muted, #6b7280); --_panel: var(--fcstd-panel, #ffffff); --_border: var(--fcstd-border, #d5d9e2); --_accent: var(--fcstd-accent, #2563eb); --_accent-text: var(--fcstd-accent-text, #ffffff); --_radius: var(--fcstd-radius, 10px);
+	position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--_bg); color: var(--_fg); font: 14px/1.4 system-ui, sans-serif; }
 .fcstd-ui * { box-sizing: border-box; }
 .fcstd-ui canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-.fcstd-ui .fcstd-panel { background: color-mix(in srgb, var(--fcstd-panel) 88%, transparent); border-radius: var(--fcstd-radius); box-shadow: 0 0 0 1px var(--fcstd-border), 0 2px 10px #0003; backdrop-filter: blur(6px); }
+.fcstd-ui .fcstd-panel { background: color-mix(in srgb, var(--_panel) 88%, transparent); border-radius: var(--_radius); box-shadow: 0 0 0 1px var(--_border), 0 2px 10px #0003; backdrop-filter: blur(6px); }
 .fcstd-ui .fcstd-toolbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: fit-content; max-width: calc(100% - 16px); padding: 6px 8px; z-index: 2; }
-.fcstd-ui .fcstd-toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--fcstd-fg); margin: 0; }
-.fcstd-ui button, .fcstd-ui select { font: inherit; color: var(--fcstd-fg); background: var(--fcstd-bg); border: 1px solid var(--fcstd-border); border-radius: calc(var(--fcstd-radius) - 2px); min-height: 32px; width: auto; margin: 0; padding: 0 12px; cursor: pointer; }
-.fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--fcstd-accent); }
-.fcstd-ui button.active { background: var(--fcstd-accent); color: var(--fcstd-accent-text); border-color: var(--fcstd-accent); }
-.fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--fcstd-accent); }
+.fcstd-ui .fcstd-toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--_fg); margin: 0; }
+.fcstd-ui button, .fcstd-ui select { font: inherit; color: var(--_fg); background: var(--_bg); border: 1px solid var(--_border); border-radius: calc(var(--_radius) - 2px); min-height: 32px; width: auto; margin: 0; padding: 0 12px; cursor: pointer; }
+.fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--_accent); }
+.fcstd-ui button.active { background: var(--_accent); color: var(--_accent-text); border-color: var(--_accent); }
+.fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--_accent); }
 .fcstd-ui .fcstd-tree { position: absolute; top: 56px; right: 8px; bottom: 8px; width: min(320px, 70%); overflow: auto; padding: 6px; z-index: 1; }
 .fcstd-ui .fcstd-tree[hidden] { display: none; }
 .fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }
 .fcstd-ui .fcstd-tree ul ul { padding-inline-start: 14px; }
 .fcstd-ui .fcstd-row { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; border-radius: 4px; }
-.fcstd-ui .fcstd-row.sel { background: color-mix(in srgb, var(--fcstd-accent) 25%, transparent); }
+.fcstd-ui .fcstd-row.sel { background: color-mix(in srgb, var(--_accent) 25%, transparent); }
 .fcstd-ui .fcstd-fold { width: 16px; height: 16px; flex: none; padding: 0; min-height: 0; border: 0; background: none; position: relative; }
-.fcstd-ui .fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--fcstd-muted); border-bottom: 2px solid var(--fcstd-muted); transform: rotate(45deg) translate(-1px, -1px); }
+.fcstd-ui .fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--_muted); border-bottom: 2px solid var(--_muted); transform: rotate(45deg) translate(-1px, -1px); }
 .fcstd-ui .fcstd-fold.closed::before { transform: rotate(-45deg); }
-.fcstd-ui .fcstd-sw { width: 10px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px var(--fcstd-border); }
+.fcstd-ui .fcstd-sw { width: 10px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px var(--_border); }
 .fcstd-ui .fcstd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: 1; }
 .fcstd-ui .fcstd-note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 14px; max-width: 90%; z-index: 2; }
 .fcstd-ui .fcstd-note.error { color: #d33; }
@@ -94,7 +94,7 @@ export function mountViewer(container, options = {}) {
 	// The scene sizes itself to the canvas's parent
 	// The variable may be defined as var(--something-else): let the browser resolve it through a real property.
 	const probe = el('div', { hidden: true })
-	probe.style.backgroundColor = 'var(--fcstd-bg)'
+	probe.style.backgroundColor = 'var(--_bg)'
 	root.append(probe)
 	const bg = () => getComputedStyle(probe).backgroundColor || '#ffffff'
 	const scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
