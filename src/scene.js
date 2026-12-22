@@ -56,6 +56,7 @@ export class FcstdScene extends EventTarget {
 			this.controls.enableRotate = false
 			this.controls.zoomToCursor = true
 		}
+		this.insetRight = 0
 		this._pointers = new Set()
 		this._rot = null
 		this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.2))
@@ -335,8 +336,12 @@ export class FcstdScene extends EventTarget {
 		if (right.lengthSq() < 1e-8) right.set(1, 0, 0)
 		right.normalize()
 		const vert = new THREE.Vector3().crossVectors(dir, right)
-		const tanV = Math.tan((this.camera.fov * Math.PI) / 360)
-		const tanH = tanV * this.camera.aspect
+		// the free part of the canvas (panels float over the right side)
+		const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1
+		const freeW = Math.max(w - this.insetRight, w * 0.3)
+		const tanFull = Math.tan((this.camera.fov * Math.PI) / 360)
+		const tanV = tanFull
+		const tanH = tanFull * (freeW / h)
 		let dist = 0
 		const p = new THREE.Vector3()
 		for (let i = 0; i < 8; i++) {
@@ -356,6 +361,25 @@ export class FcstdScene extends EventTarget {
 		this.requestRender()
 	}
 
+	/**
+	 * Keeps a strip on the right free of the model (a floating panel), for fit() and the view centre.
+	 *
+	 * @param {number} right width in pixels
+	 */
+	setInsetRight(right) {
+		this.insetRight = Math.max(0, right | 0)
+		this._applyInset()
+	}
+
+	_applyInset() {
+		const w = this.canvas.clientWidth, h = this.canvas.clientHeight
+		if (!w || !h) return
+		if (this.insetRight) this.camera.setViewOffset(w, h, this.insetRight / 2, 0, w, h)
+		else this.camera.clearViewOffset()
+		this.camera.updateProjectionMatrix()
+		this.requestRender()
+	}
+
 	// ---- rendering ----
 
 	resize() {
@@ -365,6 +389,7 @@ export class FcstdScene extends EventTarget {
 		this.renderer.setSize(w, h, false)
 		this.camera.aspect = w / h
 		this.camera.updateProjectionMatrix()
+		this._applyInset()
 		this.requestRender()
 	}
 

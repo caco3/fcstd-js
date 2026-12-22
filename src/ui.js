@@ -137,6 +137,7 @@ export function mountViewer(container, options = {}) {
 	const updateTree = () => {
 		treeEl.hidden = !(treeShown && rows.size)
 		treeBtn.classList.toggle('active', treeShown)
+		scene.setInsetRight(treeEl.hidden ? 0 : treeEl.offsetWidth + 16)
 	}
 	const drawTree = (nodes) => {
 		rows = new Map()
