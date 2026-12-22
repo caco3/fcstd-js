@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { loadOcct } from './occt.js'
+import { rotateAbout } from './orbit.js'
 import { buildTree, parseFcstd, readShape } from './parse.js'
 
 /** Camera directions of the standard views (FreeCAD is Z-up). */
@@ -27,6 +28,8 @@ export class FcstdScene extends EventTarget {
 	 * @param {number|string} [options.background] CSS colour; null/undefined = transparent
 	 * @param {boolean} [options.edges] draw edges (default true)
 	 * @param {boolean} [options.wireframe] default false
+	 * @param {boolean} [options.rotateAroundCursor] rotate around the point under the mouse and zoom towards it (default true);
+	 *   false: classic orbit around the view centre
 	 */
 	constructor(canvas, options = {}) {
 		super()
@@ -47,6 +50,14 @@ export class FcstdScene extends EventTarget {
 		this.camera.position.set(200, -200, 150)
 		this.controls = new OrbitControls(this.camera, canvas)
 		this.controls.addEventListener('change', () => this.requestRender())
+		// The left button turns the view around the point under the mouse: done here (orbit.js), OrbitControls keeps pan and zoom.
+		this._cursorRotate = options.rotateAroundCursor !== false
+		if (this._cursorRotate) {
+			this.controls.enableRotate = false
+			this.controls.zoomToCursor = true
+		}
+		this._pointers = new Set()
+		this._rot = null
 		this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.2))
 		this.sun = new THREE.DirectionalLight(0xffffff, 2.0)
 		this.scene.add(this.sun, this.sun.target)
@@ -60,10 +71,36 @@ export class FcstdScene extends EventTarget {
 		this._down = null
 		this._onDown = (e) => {
 			this._down = [e.clientX, e.clientY]
+			this._pointers.add(e.pointerId)
+			this._rot = null
+			if (this._cursorRotate && this._pointers.size === 1 && e.button === 0 && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+				const hit = this._pick(e)
+				this._rot = { id: e.pointerId, x: e.clientX, y: e.clientY, pivot: hit ? hit.point.clone() : this.controls.target.clone() }
+				canvas.setPointerCapture?.(e.pointerId)
+			}
 		}
-		this._onUp = (e) => this._click(e)
+		this._onMove = (e) => {
+			const r = this._rot
+			if (!r || e.pointerId !== r.id || this._pointers.size !== 1) return
+			const h = canvas.clientHeight || 1
+			rotateAbout(this.camera, this.controls.target, r.pivot, (-2 * Math.PI * (e.clientX - r.x)) / h, (2 * Math.PI * (e.clientY - r.y)) / h)
+			r.x = e.clientX
+			r.y = e.clientY
+			this.requestRender()
+		}
+		this._onUp = (e) => {
+			this._pointers.delete(e.pointerId)
+			if (this._rot?.id === e.pointerId) this._rot = null
+			this._click(e)
+		}
+		this._onCancel = (e) => {
+			this._pointers.delete(e.pointerId)
+			if (this._rot?.id === e.pointerId) this._rot = null
+		}
 		canvas.addEventListener('pointerdown', this._onDown)
+		canvas.addEventListener('pointermove', this._onMove)
 		canvas.addEventListener('pointerup', this._onUp)
+		canvas.addEventListener('pointercancel', this._onCancel)
 		this._resizeObserver = new ResizeObserver(() => this.resize())
 		this._resizeObserver.observe(canvas.parentElement || canvas)
 		this.resize()
@@ -217,8 +254,8 @@ export class FcstdScene extends EventTarget {
 		this.items.get(name)?.group.traverse((o) => o.isMesh && o.material.emissive?.setHex(hex))
 	}
 
-	_click(e) {
-		if (!this._down || Math.hypot(e.clientX - this._down[0], e.clientY - this._down[1]) > 4) return
+	/** The first visible mesh under the mouse, or undefined. */
+	_pick(e) {
 		const r = this.canvas.getBoundingClientRect()
 		this._ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera)
 		const meshes = []
@@ -227,7 +264,12 @@ export class FcstdScene extends EventTarget {
 			for (let p = o; p && p !== this.root; p = p.parent) if (!p.visible) return
 			meshes.push(o)
 		})
-		const hit = this._ray.intersectObjects(meshes, false)[0]
+		return this._ray.intersectObjects(meshes, false)[0]
+	}
+
+	_click(e) {
+		if (!this._down || Math.hypot(e.clientX - this._down[0], e.clientY - this._down[1]) > 4) return
+		const hit = this._pick(e)
 		if (hit) this.select(hit.object.userData.name)
 		else if (this.selected) this.select(null)
 	}
@@ -325,7 +367,9 @@ export class FcstdScene extends EventTarget {
 		cancelAnimationFrame(this._raf)
 		this._resizeObserver.disconnect()
 		this.canvas.removeEventListener('pointerdown', this._onDown)
+		this.canvas.removeEventListener('pointermove', this._onMove)
 		this.canvas.removeEventListener('pointerup', this._onUp)
+		this.canvas.removeEventListener('pointercancel', this._onCancel)
 		this.clear()
 		this.controls.dispose()
 		this.renderer.dispose()

@@ -39,6 +39,7 @@ const CSS = `
 .fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }
 .fcstd-ui .fcstd-tree ul ul { padding-inline-start: 14px; }
 .fcstd-ui .fcstd-row { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; border-radius: 4px; }
+.fcstd-ui .fcstd-row.off .fcstd-label { opacity: 0.55; }
 .fcstd-ui .fcstd-row.sel { background: color-mix(in srgb, var(--_accent) 25%, transparent); }
 .fcstd-ui .fcstd-fold { width: 16px; height: 16px; flex: none; padding: 0; min-height: 0; border: 0; background: none; position: relative; }
 .fcstd-ui .fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--_muted); border-bottom: 2px solid var(--_muted); transform: rotate(45deg) translate(-1px, -1px); }
@@ -126,9 +127,10 @@ export function mountViewer(container, options = {}) {
 		note.classList.toggle('error', !!error)
 	}
 	const refreshChecks = () => {
-		for (const [name, { cb }] of rows) {
+		for (const [name, { cb, row }] of rows) {
 			const s = scene.state(name)
 			cb.checked = s === true
+			row.classList.toggle('off', s === false)
 			cb.indeterminate = s === 'mixed'
 		}
 	}
@@ -148,6 +150,8 @@ export function mountViewer(container, options = {}) {
 				if (obj.hasShape) sw.style.background = obj.color ? `rgb(${obj.color.r},${obj.color.g},${obj.color.b})` : '#c8ccd2'
 				const label = el('span', { className: 'fcstd-label', textContent: obj.label, title: `${obj.label} (${obj.type})` })
 				const fold = children.length ? el('button', { type: 'button', className: 'fcstd-fold' }) : el('span', { className: 'fcstd-fold' })
+				// sketches, pages and the like have nothing to switch on
+				if (!obj.hasShape && !obj.group.length) cb.style.visibility = 'hidden'
 				const row = el('div', { className: 'fcstd-row' }, fold, cb, sw, label)
 				const li = el('li', {}, row)
 				ul.append(li)

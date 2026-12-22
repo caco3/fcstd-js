@@ -67,3 +67,23 @@ describe('parseFcstd', () => {
 		await expect(parseFcstd(await zip.generateAsync({ type: 'uint8array' }))).rejects.toThrow(/Document.xml/)
 	})
 })
+
+describe('buildTree like the FreeCAD model tree', () => {
+	it('puts inputs below the object that uses them and skips attachment links and origins', async () => {
+		const zip = new JSZip()
+		const o = (type, name, props = '') => ({ type, name, props })
+		const objs = [
+			o('Part::MultiFuse', 'Fusion', prop('Shapes', 'App::PropertyLinkList', '<LinkList count="2"><Link value="Ext"/><Link value="Box"/></LinkList>')),
+			o('Part::Extrusion', 'Ext', prop('Base', 'App::PropertyLinkSub', '<LinkSub value="Sk" count="0"/>')),
+			o('Sketcher::SketchObject', 'Sk', prop('AttachmentSupport', 'App::PropertyLinkSubList', '<LinkSubList count="1"><Link obj="XY" sub=""/></LinkSubList>')),
+			o('Part::Box', 'Box'),
+			o('App::Plane', 'XY'),
+		]
+		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="5">${objs.map((x) => `<Object type="${x.type}" name="${x.name}"/>`).join('')}</Objects>
+			<ObjectData Count="5">${objs.map((x) => `<Object name="${x.name}"><Properties>${x.props}</Properties></Object>`).join('')}</ObjectData></Document>`)
+		const tree = buildTree(await parseFcstd(await zip.generateAsync({ type: 'uint8array' })))
+		expect(tree.map((n) => n.obj.name)).toEqual(['Fusion'])
+		expect(tree[0].children.map((n) => n.obj.name)).toEqual(['Ext', 'Box'])
+		expect(tree[0].children[0].children.map((n) => n.obj.name)).toEqual(['Sk'])
+	})
+})

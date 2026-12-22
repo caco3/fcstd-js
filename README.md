@@ -30,7 +30,7 @@ scene.dispose()
 
 ## What it shows
 
-The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree.
+The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree. Left-drag rotates around the point under the cursor (option `rotateAroundCursor`, default on), the wheel zooms towards the cursor.
 PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
 Not yet: `App::Link`, per-face colours, sketches and other wires.

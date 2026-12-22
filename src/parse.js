@@ -4,7 +4,10 @@ import JSZip from 'jszip'
 
 const GROUP_PROPS = new Set(['Group'])
 // Link properties that do NOT mean "this object is an input of the other one"
-const NON_INPUT_LINK_PROPS = new Set(['Group', 'Origin', 'OriginFeatures', 'Tip', 'BaseFeature_dummy'])
+const NON_INPUT_LINK_PROPS = new Set(['Group', 'Origin', 'OriginFeatures', 'Tip', 'BaseFeature_dummy', 'AttachmentSupport', 'Support', 'Source', 'XSource'])
+
+// Plain links; sub-element links (attachments, measurements, dimensions) do not make an object a child
+const LINK_TYPES = new Set(['App::PropertyLink', 'App::PropertyLinkList', 'App::PropertyLinkChild', 'App::PropertyLinkListChild'])
 
 function propValue(prop) {
 	const c = prop.firstElementChild
@@ -66,7 +69,7 @@ export async function parseFcstd(buffer, options = {}) {
 					const part = p.querySelector('Part')
 					const f = part && part.getAttribute('file')
 					if (f) obj.shapeFile = f
-				} else if (ptype.startsWith('App::PropertyLink')) {
+				} else if (LINK_TYPES.has(ptype) || (pname === 'Base' && ptype.startsWith('App::PropertyLinkSub'))) {
 					for (const l of p.querySelectorAll('Link, LinkSub')) {
 						const v = l.getAttribute('value') || l.getAttribute('obj')
 						if (!v) continue
@@ -151,24 +154,36 @@ export async function readShape(model, obj) {
 	return model.zip.file(obj.shapeFile).async('uint8array')
 }
 
+// Objects FreeCAD keeps out of the tree (they live inside an App::Origin)
+const ORIGIN_TYPES = new Set(['App::Origin', 'App::Line', 'App::Plane', 'App::Point'])
+
 /**
- * The object hierarchy as FreeCAD shows it (App::Part / Group nesting). Only objects that have a shape or
- * contain such objects are listed; sketches, spreadsheets and the like stay out unless they have a shape.
+ * The object hierarchy as FreeCAD's model tree shows it: an object sits under the group (App::Part, Body, Group)
+ * that contains it, otherwise under the first object that uses it as input (the Fusion above its Extrusions, the
+ * Extrusion above its Sketch). What nothing claims is a root. Objects without a shape (sketches, pages) are
+ * listed too; the origin planes and axes are not.
  *
  * @return {{obj: object, children: object[]}[]} root nodes
  */
 export function buildTree(model) {
-	const byName = new Map(model.objects.map((o) => [o.name, o]))
-	const interesting = (o, seen = new Set()) => {
-		if (o.hasShape) return true
-		if (seen.has(o.name)) return false
-		seen.add(o.name)
-		return o.group.some((c) => byName.has(c) && interesting(byName.get(c), seen))
+	const objs = model.objects.filter((o) => !ORIGIN_TYPES.has(o.type))
+	const byName = new Map(objs.map((o) => [o.name, o]))
+	const claimedBy = new Map()
+	const claim = (parent, name) => {
+		if (byName.has(name) && name !== parent.name && !claimedBy.has(name)) claimedBy.set(name, parent.name)
 	}
+	// groups take precedence over input links
+	for (const o of objs) for (const c of o.group) claim(o, c)
+	for (const o of objs) for (const c of o.inputs) claim(o, c)
+	const kids = new Map(objs.map((o) => [o.name, []]))
+	for (const [child, parent] of claimedBy) kids.get(parent).push(byName.get(child))
+	const order = new Map(objs.map((o, i) => [o.name, i]))
 	const node = (o, seen) => ({
 		obj: o,
-		children: o.group.map((n) => byName.get(n)).filter((c) => c && !seen.has(c.name) && interesting(c))
+		children: kids.get(o.name)
+			.sort((a, b) => order.get(a.name) - order.get(b.name))
+			.filter((c) => !seen.has(c.name))
 			.map((c) => node(c, new Set([...seen, o.name]))),
 	})
-	return model.objects.filter((o) => !o.parent && interesting(o)).map((o) => node(o, new Set()))
+	return objs.filter((o) => !claimedBy.has(o.name)).map((o) => node(o, new Set()))
 }
