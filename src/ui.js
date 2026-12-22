@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A ready-made viewer widget on top of FcstdScene: canvas, toolbar (views, fit, edges, wireframe) and
+// object tree. Plain DOM, no framework, so any host can mount it (a Vue 2 or 3 component, a static page).
+// Colours come from CSS variables of the container, so the host can match its theme (see THEME_VARIABLES).
+import { FcstdScene, VIEWS } from './scene.js'
+
+export const THEME_VARIABLES = {
+	'--fcstd-bg': 'canvas background and base colour',
+	'--fcstd-fg': 'text',
+	'--fcstd-muted': 'secondary text, icons',
+	'--fcstd-panel': 'toolbar and tree background (the base colour is mixed in, so it can be translucent)',
+	'--fcstd-border': 'borders',
+	'--fcstd-accent': 'highlight colour',
+	'--fcstd-accent-text': 'text on the highlight colour',
+	'--fcstd-radius': 'corner radius of panels',
+}
+
+const DEFAULT_LABELS = {
+	view: 'View', iso: 'Isometric', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right',
+	fit: 'Fit', edges: 'Edges', wireframe: 'Wireframe', objects: 'Objects',
+	preparing: 'Preparing {label} ({done}/{total})', failed: 'This file cannot be shown: {message}',
+}
+
+const CSS = `
+.fcstd-ui { --fcstd-bg: #ffffff; --fcstd-fg: #222222; --fcstd-muted: #6b7280; --fcstd-panel: #ffffff; --fcstd-border: #d5d9e2; --fcstd-accent: #2563eb; --fcstd-accent-text: #ffffff; --fcstd-radius: 10px;
+	position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--fcstd-bg); color: var(--fcstd-fg); font: 14px/1.4 system-ui, sans-serif; }
+.fcstd-ui * { box-sizing: border-box; }
+.fcstd-ui canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.fcstd-ui .fcstd-panel { background: color-mix(in srgb, var(--fcstd-panel) 88%, transparent); border-radius: var(--fcstd-radius); box-shadow: 0 0 0 1px var(--fcstd-border), 0 2px 10px #0003; backdrop-filter: blur(6px); }
+.fcstd-ui .fcstd-toolbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: fit-content; max-width: calc(100% - 16px); padding: 6px 8px; z-index: 2; }
+.fcstd-ui .fcstd-toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--fcstd-fg); margin: 0; }
+.fcstd-ui button, .fcstd-ui select { font: inherit; color: var(--fcstd-fg); background: var(--fcstd-bg); border: 1px solid var(--fcstd-border); border-radius: calc(var(--fcstd-radius) - 2px); min-height: 32px; width: auto; margin: 0; padding: 0 12px; cursor: pointer; }
+.fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--fcstd-accent); }
+.fcstd-ui button.active { background: var(--fcstd-accent); color: var(--fcstd-accent-text); border-color: var(--fcstd-accent); }
+.fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--fcstd-accent); }
+.fcstd-ui .fcstd-tree { position: absolute; top: 56px; right: 8px; bottom: 8px; width: min(320px, 70%); overflow: auto; padding: 6px; z-index: 1; }
+.fcstd-ui .fcstd-tree[hidden] { display: none; }
+.fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }
+.fcstd-ui .fcstd-tree ul ul { padding-inline-start: 14px; }
+.fcstd-ui .fcstd-row { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; border-radius: 4px; }
+.fcstd-ui .fcstd-row.sel { background: color-mix(in srgb, var(--fcstd-accent) 25%, transparent); }
+.fcstd-ui .fcstd-fold { width: 16px; height: 16px; flex: none; padding: 0; min-height: 0; border: 0; background: none; position: relative; }
+.fcstd-ui .fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--fcstd-muted); border-bottom: 2px solid var(--fcstd-muted); transform: rotate(45deg) translate(-1px, -1px); }
+.fcstd-ui .fcstd-fold.closed::before { transform: rotate(-45deg); }
+.fcstd-ui .fcstd-sw { width: 10px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px var(--fcstd-border); }
+.fcstd-ui .fcstd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: 1; }
+.fcstd-ui .fcstd-note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 14px; max-width: 90%; z-index: 2; }
+.fcstd-ui .fcstd-note.error { color: #d33; }
+`
+
+let cssAdded = false
+function addCss() {
+	if (cssAdded) return
+	cssAdded = true
+	const style = document.createElement('style')
+	style.textContent = CSS
+	document.head.append(style)
+}
+
+function el(tag, props = {}, ...children) {
+	const e = Object.assign(document.createElement(tag), props)
+	e.append(...children)
+	return e
+}
+
+const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k])
+
+/**
+ * Mounts the viewer widget into a container (which needs a size).
+ *
+ * @param {HTMLElement} container
+ * @param {object} [options] background, edges, wireframe and wasmUrl as for FcstdScene; labels: translated texts (see DEFAULT_LABELS)
+ * @param {boolean} [options.showTree] show the object tree at start (default: when the container is wider than 700px)
+ * @return {{scene: FcstdScene, load: (buffer: ArrayBuffer) => Promise<void>, refreshTheme: () => void, dispose: () => void}}
+ */
+export function mountViewer(container, options = {}) {
+	addCss()
+	const L = { ...DEFAULT_LABELS, ...options.labels }
+	const root = el('div', { className: 'fcstd-ui' })
+	container.append(root)
+	const canvas = el('canvas')
+	const viewSelect = el('select', { ariaLabel: L.view },
+		el('option', { value: '', textContent: L.view, selected: true, disabled: true }),
+		...Object.keys(VIEWS).map((v) => el('option', { value: v, textContent: L[v] })))
+	const fitBtn = el('button', { type: 'button', textContent: L.fit })
+	const edges = el('input', { type: 'checkbox', checked: options.edges !== false })
+	const wire = el('input', { type: 'checkbox', checked: !!options.wireframe })
+	const treeBtn = el('button', { type: 'button', textContent: L.objects })
+	const toolbar = el('div', { className: 'fcstd-toolbar fcstd-panel' }, viewSelect, fitBtn,
+		el('label', {}, edges, L.edges), el('label', {}, wire, L.wireframe), treeBtn)
+	const treeEl = el('aside', { className: 'fcstd-tree fcstd-panel', hidden: true })
+	const note = el('div', { className: 'fcstd-note fcstd-panel', hidden: true })
+	root.append(canvas, toolbar, treeEl, note)
+	// The scene sizes itself to the canvas's parent
+	const bg = () => getComputedStyle(root).getPropertyValue('--fcstd-bg').trim() || '#ffffff'
+	const scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
+
+	let treeShown = options.showTree ?? root.clientWidth > 700
+	let rows = new Map()
+	const showNote = (text, error) => {
+		note.hidden = !text
+		note.textContent = text || ''
+		note.classList.toggle('error', !!error)
+	}
+	const refreshChecks = () => {
+		for (const [name, { cb }] of rows) {
+			const s = scene.state(name)
+			cb.checked = s === true
+			cb.indeterminate = s === 'mixed'
+		}
+	}
+	const updateTree = () => {
+		treeEl.hidden = !(treeShown && rows.size)
+		treeBtn.classList.toggle('active', treeShown)
+	}
+	const drawTree = (nodes) => {
+		rows = new Map()
+		treeEl.replaceChildren()
+		const draw = (list, parent) => {
+			const ul = el('ul')
+			parent.append(ul)
+			for (const { obj, children } of list) {
+				const cb = el('input', { type: 'checkbox' })
+				const sw = el('span', { className: 'fcstd-sw' })
+				if (obj.hasShape) sw.style.background = obj.color ? `rgb(${obj.color.r},${obj.color.g},${obj.color.b})` : '#c8ccd2'
+				const label = el('span', { className: 'fcstd-label', textContent: obj.label, title: `${obj.label} (${obj.type})` })
+				const fold = children.length ? el('button', { type: 'button', className: 'fcstd-fold' }) : el('span', { className: 'fcstd-fold' })
+				const row = el('div', { className: 'fcstd-row' }, fold, cb, sw, label)
+				const li = el('li', {}, row)
+				ul.append(li)
+				rows.set(obj.name, { cb, row })
+				cb.addEventListener('change', async () => {
+					await scene.setVisible(obj.name, cb.checked)
+					refreshChecks()
+				})
+				label.addEventListener('click', () => scene.select(obj.name))
+				if (children.length) {
+					draw(children, li)
+					const sub = li.lastElementChild
+					fold.addEventListener('click', () => {
+						sub.hidden = !sub.hidden
+						fold.classList.toggle('closed', sub.hidden)
+					})
+				}
+			}
+		}
+		draw(nodes, treeEl)
+		refreshChecks()
+		updateTree()
+	}
+
+	scene.addEventListener('tree', (e) => drawTree(e.detail))
+	scene.addEventListener('visibility', refreshChecks)
+	scene.addEventListener('progress', (e) => {
+		const { done, total, label } = e.detail
+		showNote(label ? fmt(L.preparing, { label, done: done + 1, total }) : '')
+	})
+	scene.addEventListener('select', (e) => {
+		for (const { row } of rows.values()) row.classList.remove('sel')
+		const r = rows.get(e.detail)
+		r?.row.classList.add('sel')
+		r?.row.scrollIntoView({ block: 'nearest' })
+	})
+
+	viewSelect.addEventListener('change', () => {
+		scene.fit(viewSelect.value)
+		viewSelect.value = ''
+	})
+	fitBtn.addEventListener('click', () => scene.fit())
+	edges.addEventListener('change', () => scene.setEdges(edges.checked))
+	wire.addEventListener('change', () => scene.setWireframe(wire.checked))
+	treeBtn.addEventListener('click', () => {
+		treeShown = !treeShown
+		updateTree()
+	})
+	updateTree()
+
+	return {
+		scene,
+		async load(buffer) {
+			try {
+				await scene.load(buffer)
+				refreshChecks()
+			} catch (e) {
+				console.error('fcstd-js', e)
+				showNote(fmt(L.failed, { message: e.message }), true)
+				throw e
+			}
+		},
+		refreshTheme() {
+			scene.setBackground(bg())
+		},
+		dispose() {
+			scene.dispose()
+			root.remove()
+		},
+	}
+}
