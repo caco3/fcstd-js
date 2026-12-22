@@ -1,0 +1,33 @@
+{
+  "name": "fcstd-js",
+  "version": "0.1.0",
+  "description": "Read and render FreeCAD .FCStd files in the browser (no FreeCAD, no server): parser plus a three.js scene",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./parse": "./src/parse.js",
+    "./scene": "./src/scene.js"
+  },
+  "main": "src/index.js",
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "jszip": "^3.10.1",
+    "occt-import-js": "^0.0.23",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@nextcloud/eslint-config": "^9.1.0",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
+    "vitest": "^5.1.2"
+  }
+}

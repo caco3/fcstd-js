@@ -1,0 +1,40 @@
+# fcstd-js
+
+Read and render FreeCAD `.FCStd` files in the browser. No FreeCAD, no server: the file is a zip, the shapes in it are OpenCASCADE BREP,
+and a WebAssembly build of OpenCASCADE ([occt-import-js](https://github.com/kovacsv/occt-import-js)) turns them into triangles for three.js.
+
+This is the library. Apps built on it:
+- `fcstd-viewer-web`: standalone web viewer (static files)
+- `fcstd-viewer-nextcloud`: viewer integrated in Nextcloud Files
+
+## Use
+
+```js
+import { FcstdScene } from 'fcstd-js'
+import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url' // how you get the URL depends on your bundler
+
+const scene = new FcstdScene(canvas, { wasmUrl, background: '#1b1e26' })
+scene.addEventListener('progress', (e) => console.log(e.detail))   // {done, total, label}
+scene.addEventListener('tree', (e) => drawTree(e.detail))          // [{obj, children}]
+scene.addEventListener('select', (e) => console.log(e.detail))     // object name or null
+await scene.load(await (await fetch(url)).arrayBuffer())
+
+scene.state(name)               // true | false | 'mixed'
+await scene.setVisible(name, true)
+scene.fit('front')              // iso front back top bottom left right; no argument: keep direction
+scene.setEdges(false); scene.setWireframe(true)
+scene.dispose()
+```
+
+`parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
+
+## What it shows
+
+The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree.
+PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
+
+Not yet: `App::Link`, per-face colours, sketches and other wires.
+
+## Licence
+
+AGPL-3.0-or-later. Bundles/depends on three.js (MIT), JSZip (MIT or GPL-3.0), occt-import-js (LGPL-2.1, built from OpenCASCADE, LGPL-2.1 with exception).
