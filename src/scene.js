@@ -114,7 +114,7 @@ export class FcstdScene extends EventTarget {
 		it.loaded = true
 		let res
 		try {
-			res = occt.ReadBrepFile(await readShape(this.model, it.obj), null)
+			res = await occt.ReadBrepFile(await readShape(this.model, it.obj))
 		} catch (e) {
 			console.warn('BREP failed for', it.obj.name, e)
 			return

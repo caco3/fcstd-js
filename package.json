@@ -8,7 +8,8 @@
     ".": "./src/index.js",
     "./parse": "./src/parse.js",
     "./scene": "./src/scene.js",
-    "./ui": "./src/ui.js"
+    "./ui": "./src/ui.js",
+    "./wasm": "./src/wasm.js"
   },
   "main": "src/index.js",
   "files": [
