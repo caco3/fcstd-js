@@ -18,7 +18,8 @@ export const THEME_VARIABLES = {
 const DEFAULT_LABELS = {
 	view: 'View', iso: 'Isometric', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right',
 	fit: 'Fit', edges: 'Edges', wireframe: 'Wireframe', objects: 'Objects',
-	preparing: 'Preparing {label} ({done}/{total})', convertFailed: 'Could not convert {label}: {message}', failed: 'This file cannot be shown: {message}',
+	preparing: 'Preparing {label} ({done}/{total})', convertFailed: 'Could not convert {label}: {message}',
+	noWebgl: 'WebGL is not available in this browser, so the 3D view cannot be shown. In Chrome, switch on "Use graphics acceleration when available" in the system settings and check chrome://gpu.', failed: 'This file cannot be shown: {message}',
 }
 
 const CSS = `
@@ -97,7 +98,24 @@ export function mountViewer(container, options = {}) {
 	probe.style.backgroundColor = 'var(--_bg)'
 	root.append(probe)
 	const bg = () => getComputedStyle(probe).backgroundColor || '#ffffff'
-	const scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
+	let scene
+	try {
+		scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
+	} catch (e) {
+		// No WebGL (graphics acceleration switched off, blocklisted GPU, remote desktop): say so instead of showing an empty view
+		console.error('fcstd-js: no WebGL', e)
+		toolbar.remove()
+		note.hidden = false
+		note.textContent = L.noWebgl
+		note.classList.add('error')
+		note.style.whiteSpace = 'normal'
+		return {
+			scene: null,
+			load: () => Promise.reject(new Error(L.noWebgl)),
+			refreshTheme() {},
+			dispose: () => root.remove(),
+		}
+	}
 
 	let treeShown = options.showTree ?? root.clientWidth > 700
 	let rows = new Map()
