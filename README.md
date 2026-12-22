@@ -5,7 +5,7 @@ and a WebAssembly build of OpenCASCADE ([occt-import-js](https://github.com/kova
 
 This is the library. Apps built on it:
 - `fcstd-viewer-web`: standalone web viewer (static files)
-- `FreeCAD-ViewerNC`: viewer integrated in Nextcloud Files
+- `FreeCADViewerNC`: viewer integrated in Nextcloud Files
 
 ## Use
 
