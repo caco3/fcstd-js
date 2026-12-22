@@ -18,7 +18,7 @@ export const THEME_VARIABLES = {
 const DEFAULT_LABELS = {
 	view: 'View', iso: 'Isometric', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right',
 	fit: 'Fit', edges: 'Edges', wireframe: 'Wireframe', objects: 'Objects',
-	preparing: 'Preparing {label} ({done}/{total})', failed: 'This file cannot be shown: {message}',
+	preparing: 'Preparing {label} ({done}/{total})', convertFailed: 'Could not convert {label}: {message}', failed: 'This file cannot be shown: {message}',
 }
 
 const CSS = `
@@ -101,6 +101,7 @@ export function mountViewer(container, options = {}) {
 
 	let treeShown = options.showTree ?? root.clientWidth > 700
 	let rows = new Map()
+	let problem = ''
 	const showNote = (text, error) => {
 		note.hidden = !text
 		note.textContent = text || ''
@@ -153,11 +154,20 @@ export function mountViewer(container, options = {}) {
 		updateTree()
 	}
 
-	scene.addEventListener('tree', (e) => drawTree(e.detail))
+	scene.addEventListener('tree', (e) => {
+		problem = ''
+		drawTree(e.detail)
+	})
 	scene.addEventListener('visibility', refreshChecks)
 	scene.addEventListener('progress', (e) => {
 		const { done, total, label } = e.detail
-		showNote(label ? fmt(L.preparing, { label, done: done + 1, total }) : '')
+		// a conversion problem stays visible after the progress note ends
+		if (label) showNote(fmt(L.preparing, { label, done: done + 1, total }))
+		else showNote(problem, !!problem)
+	})
+	scene.addEventListener('problem', (e) => {
+		problem = fmt(L.convertFailed, e.detail)
+		showNote(problem, true)
 	})
 	scene.addEventListener('select', (e) => {
 		for (const { row } of rows.values()) row.classList.remove('sel')

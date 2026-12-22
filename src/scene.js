@@ -73,7 +73,7 @@ export class FcstdScene extends EventTarget {
 
 	/**
 	 * Loads a file: parses it and tessellates the objects that are visible by default
-	 * (the others when they are switched on). Dispatches "progress" ({done, total, label}).
+	 * (the others when they are switched on). Dispatches "progress" ({done, total, label}) and, for an object whose shape cannot be converted, "problem" ({name, label, message}).
 	 *
 	 * @param {ArrayBuffer|Uint8Array|Blob} buffer
 	 */
@@ -116,10 +116,13 @@ export class FcstdScene extends EventTarget {
 		try {
 			res = await occt.ReadBrepFile(await readShape(this.model, it.obj))
 		} catch (e) {
-			console.warn('BREP failed for', it.obj.name, e)
+			this._failed(it, e.message || String(e))
 			return
 		}
-		if (!res || !res.success) return
+		if (!res || !res.success) {
+			this._failed(it, 'the shape could not be read')
+			return
+		}
 		const o = it.obj
 		const colour = o.color ? new THREE.Color(o.color.r / 255, o.color.g / 255, o.color.b / 255) : new THREE.Color(DEFAULT_COLOR)
 		for (const m of res.meshes) {
@@ -145,6 +148,12 @@ export class FcstdScene extends EventTarget {
 		}
 		it.empty = !it.group.children.length
 		this.requestRender()
+	}
+
+	_failed(it, message) {
+		console.warn('fcstd-js: could not convert', it.obj.name, message)
+		it.error = message
+		this.dispatchEvent(new CustomEvent('problem', { detail: { name: it.obj.name, label: it.obj.label, message } }))
 	}
 
 	/** Remove the current model. */
