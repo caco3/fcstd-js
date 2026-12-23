@@ -165,6 +165,9 @@ export function mountViewer(container, options = {}) {
 				if (children.length) {
 					draw(children, li)
 					const sub = li.lastElementChild
+					// folded at the start; the roots show their children's names only after opening
+					sub.hidden = true
+					fold.classList.add('closed')
 					fold.addEventListener('click', () => {
 						sub.hidden = !sub.hidden
 						fold.classList.toggle('closed', sub.hidden)
@@ -196,6 +199,14 @@ export function mountViewer(container, options = {}) {
 		for (const { row } of rows.values()) row.classList.remove('sel')
 		const r = rows.get(e.detail)
 		r?.row.classList.add('sel')
+		// open the branches above a selected object
+		for (let ul = r?.row.parentElement.parentElement; ul && ul !== treeEl; ul = ul.parentElement.parentElement) {
+			if (ul.tagName !== 'UL') break
+			if (ul.hidden) {
+				ul.hidden = false
+				ul.parentElement.querySelector(':scope > .fcstd-row .fcstd-fold')?.classList.remove('closed')
+			}
+		}
 		r?.row.scrollIntoView({ block: 'nearest' })
 	})
 
