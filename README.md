@@ -33,7 +33,7 @@ scene.dispose()
 The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree. Left-drag rotates around the point under the cursor (option `rotateAroundCursor`, default on), the wheel zooms towards the cursor.
 PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
-Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target. Not yet: per-face colours, sketches and other wires (see the to do list below).
+Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target. Per-face colours are read from FreeCAD 1.0 material lists (`ShapeAppearance`) and older `DiffuseColor` lists. Not yet: sketches and other wires (see the to do list below).
 
 ## To do
 
@@ -41,7 +41,6 @@ Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of th
 - [ ] Link details: per-element visibility and colour overrides, `ScaleVector`, links to other documents.
 - [ ] Performance of loading: shapes are converted in parallel by a worker pool (done, Raumgestaltung 11.5 s sequential, 9 s with software GL); next cache tessellations, skip the parse of unused files, compute edges off the main thread.
 - [ ] Performance of rotating and zooming: heavy models are drawn at lower resolution while moving (done); next fewer draw calls (merge static meshes and edges), lower pixel ratio while dragging, frustum and size culling for small parts.
-- [ ] Per-face colours (`DiffuseColor`).
 - [ ] Sketches, wires and other non-solid shapes.
 - [ ] Show the document name as the tree root, like FreeCAD.
 - [ ] Assemblies with links to external documents.

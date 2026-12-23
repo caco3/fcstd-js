@@ -133,3 +133,21 @@ describe('buildTree leaves out what cannot be shown', () => {
 		expect(tree.map((n) => n.obj.name)).toEqual(['Box'])
 	})
 })
+
+describe('colours from the material list file', () => {
+	it('reads one colour per face (FreeCAD 1.0 ShapeAppearance)', async () => {
+		const zip = new JSZip()
+		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="1"><Object type="Part::Box" name="Box"/></Objects>
+			<ObjectData Count="1"><Object name="Box"><Properties>${prop('Shape', 'Part::PropertyPartShape', '<Part file="Box.brp"/>')}</Properties></Object></ObjectData></Document>`)
+		zip.file('Box.brp', 'x')
+		const b = new DataView(new ArrayBuffer(4 + 2 * 24))
+		b.setUint32(0, 2, true)
+		b.setUint32(4 + 4, 0xff8000ff, true) // face 1 diffuse: orange
+		b.setUint32(4 + 24 + 4, 0x0000ffff, true) // face 2: blue
+		zip.file('ShapeAppearance', new Uint8Array(b.buffer))
+		zip.file('GuiDocument.xml', `<?xml version="1.0"?><Document><ViewProviderData Count="1"><ViewProvider name="Box"><Properties>${prop('ShapeAppearance', 'App::PropertyMaterialList', '<MaterialList file="ShapeAppearance" version="3"/>')}</Properties></ViewProvider></ViewProviderData></Document>`)
+		const box = (await parseFcstd(await zip.generateAsync({ type: 'uint8array' }))).objects[0]
+		expect(box.faceColors).toEqual([{ r: 255, g: 128, b: 0 }, { r: 0, g: 0, b: 255 }])
+		expect(box.color).toEqual({ r: 255, g: 128, b: 0 })
+	})
+})

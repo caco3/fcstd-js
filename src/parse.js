@@ -62,6 +62,7 @@ export async function parseFcstd(buffer, options = {}) {
 			parent: null,
 			placement: null,
 			link: null,
+			faceColors: null,
 		})
 	}
 
@@ -143,6 +144,29 @@ export async function parseFcstd(buffer, options = {}) {
 						const m = p.querySelector('Material, MaterialList > *, [diffuseColor]')
 						if (m && m.getAttribute('diffuseColor')) obj.color = colorFromUint(m.getAttribute('diffuseColor'))
 					}
+					// FreeCAD >= 1.0 keeps the list in a binary file: uint32 count, then per material
+					// ambient, diffuse, specular, emissive (uint32 0xRRGGBBAA), shininess, transparency
+					const f = p.querySelector('MaterialList')?.getAttribute('file')
+					if (f && zip.file(f)) {
+						const bytes = await zip.file(f).async('uint8array')
+						const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+						const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 24))
+						const cols = Array.from({ length: n }, (_, i) => colorFromUint(dv.getUint32(4 + i * 24 + 4, true)))
+						if (n === 1 && !obj.color) obj.color = cols[0]
+						else if (n > 1) {
+							obj.faceColors = cols
+							obj.color ??= cols[0]
+						}
+					}
+				} else if (n === 'DiffuseColor') {
+					// older files: colour list file, uint32 count then 0xRRGGBBAA per face; used when there is more than one
+					const f = p.querySelector('ColorList')?.getAttribute('file')
+					if (f && zip.file(f) && !obj.faceColors) {
+						const bytes = await zip.file(f).async('uint8array')
+						const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+						const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 4))
+						if (n > 1) obj.faceColors = Array.from({ length: n }, (_, i) => colorFromUint(dv.getUint32(4 + i * 4, true)))
+					}
 				} else if (n === 'Transparency') {
 					obj.transparency = Number(propValue(p)) || 0
 				}
@@ -186,6 +210,11 @@ export async function parseFcstd(buffer, options = {}) {
 	for (const o of objects.values()) {
 		if (o.type !== 'PartDesign::Body') continue
 		const tip = objects.get(o.tip)
+		// the body is drawn the way its tip is (the body's own appearance is only a default)
+		if (tip?.faceColors) {
+			o.faceColors = tip.faceColors
+			o.color = tip.color
+		} else if (tip?.color && !o.color) o.color = tip.color
 		if (o.hasShape && (o.visible || (tip && tip.visible))) o.visible = true
 		for (const c of o.group) {
 			const co = objects.get(c)

@@ -176,13 +176,28 @@ export class FcstdScene extends EventTarget {
 			this._tess.set(obj.name, (async () => {
 				const res = await occt.ReadBrepFile(await readShape(this.model, obj))
 				if (!res || !res.success) throw new Error('the shape could not be read')
+				// one colour per face, if the file has exactly as many as the shape has faces
+				const nFaces = res.meshes.reduce((n, m) => n + (m.brep_faces?.length || 0), 0)
+				const faceColors = obj.faceColors && obj.faceColors.length === nFaces ? obj.faceColors : null
+				let face = 0
 				return res.meshes.filter((m) => m.attributes.position.array.length).map((m) => {
 					const g = new THREE.BufferGeometry()
 					g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3))
 					if (m.attributes.normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3))
 					g.setIndex(m.index.array)
 					if (!m.attributes.normal) g.computeVertexNormals()
-					return { geometry: g, edges: new THREE.EdgesGeometry(g, 30), triangles: m.index.array.length / 3 }
+					let palette = null
+					if (faceColors && m.brep_faces?.length) {
+						palette = []
+						for (const f of m.brep_faces) {
+							const c = faceColors[face++]
+							const key = (c.r << 16) | (c.g << 8) | c.b
+							let idx = palette.findIndex((x) => x.key === key)
+							if (idx < 0) idx = palette.push({ key, colour: new THREE.Color(c.r / 255, c.g / 255, c.b / 255) }) - 1
+							g.addGroup(f.first * 3, (f.last - f.first + 1) * 3, idx)
+						}
+					} else if (m.brep_faces) face += m.brep_faces.length
+					return { geometry: g, edges: new THREE.EdgesGeometry(g, 30), triangles: m.index.array.length / 3, palette }
 				})
 			})())
 		}
@@ -195,12 +210,14 @@ export class FcstdScene extends EventTarget {
 		const colour = o.color ? new THREE.Color(o.color.r / 255, o.color.g / 255, o.color.b / 255) : new THREE.Color(DEFAULT_COLOR)
 		for (const part of parts) {
 			this._triangles += part.triangles
-			const mat = new THREE.MeshStandardMaterial({
-				color: colour, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide,
+			const material = (c) => new THREE.MeshStandardMaterial({
+				color: c, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide,
 				polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 				transparent: o.transparency > 0, opacity: 1 - o.transparency / 100,
 				wireframe: this.settings.wireframe,
 			})
+			// per-face colours belong to the shape's own object, not to a link that has a colour of its own
+			const mat = part.palette && colourFrom.faceColors ? part.palette.map((x) => material(x.colour)) : material(colour)
 			const mesh = new THREE.Mesh(part.geometry, mat)
 			mesh.userData.name = it.obj.name
 			const lines = new THREE.LineSegments(part.edges, new THREE.LineBasicMaterial({ color: 0x151820 }))
@@ -257,7 +274,7 @@ export class FcstdScene extends EventTarget {
 		for (const it of this.items.values()) {
 			it.group.traverse((o) => {
 				o.geometry?.dispose()
-				o.material?.dispose?.()
+				for (const m of [].concat(o.material || [])) m.dispose?.()
 			})
 		}
 		this.root.clear()
@@ -312,7 +329,7 @@ export class FcstdScene extends EventTarget {
 	}
 
 	_highlight(name, hex) {
-		this.items.get(name)?.group.traverse((o) => o.isMesh && o.material.emissive?.setHex(hex))
+		this.items.get(name)?.group.traverse((o) => o.isMesh && [].concat(o.material).forEach((m) => m.emissive?.setHex(hex)))
 	}
 
 	/** The first visible mesh under the mouse, or undefined. */
@@ -349,7 +366,7 @@ export class FcstdScene extends EventTarget {
 
 	_applySettings() {
 		this.root.traverse((o) => {
-			if (o.isMesh) o.material.wireframe = this.settings.wireframe
+			if (o.isMesh) for (const m of [].concat(o.material)) m.wireframe = this.settings.wireframe
 			if (o.userData.isEdges) o.visible = this.settings.edges && !this.settings.wireframe
 		})
 		this.requestRender()
