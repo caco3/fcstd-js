@@ -75,6 +75,15 @@ npm run test:browser     # builds the widget and opens the demo files in headles
 
 ## To do
 
+- [ ] Limit the unpacked size of a file: a small file that unpacks to gigabytes can freeze or crash the tab.
+- [ ] Texts and dimensions.
+- [ ] Faster first load of large files.
+- [ ] Test with a real assembly from the Assembly workbench.
+- [ ] fcstd-viewer-web: pin `FCSTD_JS_REF` to `v0.1.2` or newer, and pass a `resolve` function so that linked documents
+      show.
+
+Done:
+
 - [x] Links: `App::Link`, `App::LinkGroup` and Draft link arrays, with per-element visibility and material overrides,
       `ScaleVector` and links to other documents. Placement is checked against FreeCAD 27.1 (see [demo/](demo/README.md)).
 - [x] Colours of single faces on links (`ColoredElements`).
@@ -83,11 +92,10 @@ npm run test:browser     # builds the widget and opens the demo files in headles
 - [x] Speed of rotating and zooming: one draw call per object and material, lower resolution and no tiny objects while a
       heavy model moves.
 - [x] Sketches, wires and other non-solid shapes.
-- [x] The document name as the tree root, like FreeCAD.
-- [x] Assemblies with links to external documents (the apps still have to pass a `resolve` function; not tested with a real
-      assembly from the Assembly workbench).
 - [x] Meshes (`Mesh::Feature`).
-- [ ] After the release `v0.1.0`: pin `FCSTD_JS_REF` in the other two repos to it.
+- [x] The document name as the tree root, like FreeCAD.
+- [x] Limits for hostile files: link and array counts, nesting depth, linked documents, conversion time.
+- [x] FreeCADViewerNC uses `v0.1.2` and passes a `resolve` function.
 
 ## Licence
 
