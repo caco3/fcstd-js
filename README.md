@@ -6,6 +6,12 @@ This is the library. Apps built on it:
 - [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web): standalone web viewer (static files)
 - [FreeCADViewerNC](https://github.com/caco3/FreeCADViewerNC): viewer integrated in Nextcloud Files
 
+<img src="demo/screenshots/Kids%20Play%20Room.png" width="49%" alt="A play room with furniture and a slide, rendered by fcstd-js"> <img src="demo/screenshots/Brick%20Steam%20Engine.png" width="49%" alt="A brick-built steam engine with transparent parts, rendered by fcstd-js">
+
+Both pictures are rendered by this library. [demo/](demo/README.md) has these and more FreeCAD files to try, from real
+models to small ones for single features (links, arrays, linked assemblies, meshes), each pictured next to FreeCAD's own
+view of it.
+
 ## Use
 
 ```js
@@ -66,8 +72,6 @@ npm run lint
 npm test                 # parser, scene and widget with the real OpenCASCADE module; the files in demo/
 npm run test:browser     # builds the widget and opens the demo files in headless Chrome (set CHROME if not found)
 ```
-
-[demo/](demo/README.md) has real models to test with.
 
 ## To do
 
