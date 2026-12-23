@@ -135,6 +135,7 @@ export class FcstdScene extends EventTarget {
 		this.items = new Map() // object name -> { obj, group, loaded, own }
 		this.selected = null
 		this._disposed = false
+		this._generation = 0 // counts clear(): work that was started for an earlier model stops
 		this._cache = options.cache || (options.persistentCache ? persistentCache() : memoryCache())
 
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -214,14 +215,18 @@ export class FcstdScene extends EventTarget {
 	 * Loads a file: parses it and tessellates the objects that are visible by default
 	 * (the others when they are switched on). Dispatches "progress" ({done, total, label}) and, for an object whose shape cannot be converted, "problem" ({name, label, message}).
 	 *
+	 * Calling it again (or clear()) before it is done abandons the earlier load: that one still resolves, but adds nothing more.
+	 *
 	 * @param {ArrayBuffer|Uint8Array|Blob} buffer
 	 * @param {object} [options]
 	 * @param {string} [options.path] where the file is, for links to other files (see parseFcstd)
 	 */
 	async load(buffer, options = {}) {
 		this.clear()
+		const generation = this._generation
+		const superseded = () => this._disposed || generation !== this._generation
 		const model = await parseFcstd(buffer, { resolve: this.options.resolve, path: options.path, limits: this.options.limits })
-		if (this._disposed) return model
+		if (superseded()) return model
 		this.model = model
 		this.tree = buildTree(model)
 		for (const obj of model.objects) {
@@ -235,6 +240,7 @@ export class FcstdScene extends EventTarget {
 		for (const problem of model.problems) this.dispatchEvent(new CustomEvent('problem', { detail: problem }))
 		if (model.missing.length) this.dispatchEvent(new CustomEvent('missing', { detail: { files: model.missing } }))
 		const occt = await this._occt()
+		if (superseded()) return model
 		const todo = [...this.items.values()].filter((it) => it.group.visible && it.obj.hasShape)
 		let done = 0
 		const total = todo.length
@@ -243,9 +249,10 @@ export class FcstdScene extends EventTarget {
 		// the workers convert several shapes at once; each result is shown as soon as it is there
 		const run = async () => {
 			for (let it = queue.shift(); it; it = queue.shift()) {
-				if (this._disposed) return
+				if (superseded()) return
 				this.dispatchEvent(new CustomEvent('progress', { detail: { done, total, label: it.obj.label } }))
 				await this._ensureMesh(it, occt)
+				if (superseded()) return
 				done++
 				if (!fitted && !it.empty) {
 					fitted = true
@@ -255,7 +262,7 @@ export class FcstdScene extends EventTarget {
 			}
 		}
 		await Promise.all(Array.from({ length: Math.min(occt.size || 1, total) }, run))
-		if (this._disposed) return model
+		if (superseded()) return model
 		this.dispatchEvent(new CustomEvent('progress', { detail: { done: total, total, label: '' } }))
 		this.fit()
 		return model
@@ -291,6 +298,8 @@ export class FcstdScene extends EventTarget {
 	async _draws(it, occt) {
 		const out = []
 		for (const inst of it.obj.instances) {
+			// the model it belongs to is gone: do not convert the rest of it
+			if (this.items.get(it.obj.name) !== it) break
 			const leaf = inst.doc.byName.get(inst.name)
 			const shape = await this._convert(inst.doc, leaf, occt)
 			const look = inst.material || leaf
@@ -391,6 +400,7 @@ export class FcstdScene extends EventTarget {
 			if (this._disposed || this.items.get(it.obj.name) !== it) return
 			this._build(it, draws)
 		} catch (e) {
+			if (this.items.get(it.obj.name) !== it) return
 			this._failed(it, e.message || String(e))
 			return
 		}
@@ -406,6 +416,7 @@ export class FcstdScene extends EventTarget {
 
 	/** Remove the current model. */
 	clear() {
+		this._generation++
 		for (const it of this.items.values()) {
 			it.group.traverse((o) => {
 				o.geometry?.dispose()
@@ -499,11 +510,13 @@ export class FcstdScene extends EventTarget {
 	/** Converts what has become visible and is not there yet. */
 	async _loadShown() {
 		const todo = [...this.items.values()].filter((it) => it.group.visible && !it.loaded && it.obj.hasShape)
+		const generation = this._generation
 		let done = 0
 		for (const it of todo) {
 			this.dispatchEvent(new CustomEvent('progress', { detail: { done, total: todo.length, label: it.obj.label } }))
 			await new Promise((r) => setTimeout(r))
 			await this._ensureMesh(it, await this._occt())
+			if (generation !== this._generation) return
 			done++
 		}
 		if (todo.length) this.dispatchEvent(new CustomEvent('progress', { detail: { done, total: todo.length, label: '' } }))

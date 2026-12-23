@@ -135,3 +135,75 @@ describe('widget controls', () => {
 		ui.dispose()
 	})
 })
+
+describe('loading a second file before the first is done', () => {
+	const boxes = async (names) => {
+		const file = await cube()
+		return fcstd({ objects: names.map((n) => [n, 'Part::Box', [shape('Box.brp')]]), files: { 'Box.brp': file } })
+	}
+	const first = () => boxes(['A', 'B', 'C', 'D'])
+	const second = () => boxes(['Other'])
+	const onlySecond = (scene) => {
+		expect([...scene.items.keys()]).toEqual(['Other'])
+		expect(scene.model.objects.map((o) => o.name)).toEqual(['Other'])
+		expect(scene.root.children.map((g) => g.name)).toEqual(['Other'])
+		expect(scene.items.get('Other').group.children.length).toBeGreaterThan(0)
+	}
+
+	it('keeps only the second one, started while the first is read', async () => {
+		const scene = new FcstdScene(canvas())
+		const [a, b] = [await first(), await second()]
+		await Promise.all([scene.load(a), scene.load(b)])
+		onlySecond(scene)
+		scene.dispose()
+	})
+
+	it('keeps only the second one, started while the first is converted', async () => {
+		const scene = new FcstdScene(canvas())
+		const [a, b] = [await first(), await second()]
+		let next
+		const shown = []
+		scene.addEventListener('progress', (e) => {
+			shown.push(e.detail.label)
+			if (e.detail.label === 'A') next = scene.load(b)
+		})
+		await scene.load(a)
+		await next
+		onlySecond(scene)
+		// nothing more is reported for the abandoned file
+		expect(shown.slice(shown.indexOf('Other'))).toEqual(['Other', ''])
+		scene.dispose()
+	})
+
+	it('adds nothing after clear()', async () => {
+		const scene = new FcstdScene(canvas())
+		const loading = scene.load(await first())
+		scene.clear()
+		await loading
+		expect(scene.items.size).toBe(0)
+		expect(scene.root.children).toEqual([])
+		expect(scene.model).toBeNull()
+		scene.dispose()
+	})
+
+	it('does not report the failure of the abandoned one over the second file', async () => {
+		canvas() // provides ResizeObserver
+		vi.spyOn(console, 'error').mockImplementation(() => {})
+		const container = document.createElement('div')
+		document.body.append(container)
+		const ui = mountViewer(container)
+		// the first file fails only after the second one is shown
+		let fail
+		vi.spyOn(ui.scene, 'load').mockImplementationOnce(() => new Promise((_, reject) => {
+			fail = reject
+		}))
+		const broken = ui.load(new Uint8Array())
+		await ui.load(await second())
+		fail(new Error('damaged'))
+		await expect(broken).rejects.toThrow('damaged')
+		expect(container.querySelector('.fcstd-note').hidden).toBe(true)
+		onlySecond(ui.scene)
+		ui.dispose()
+		vi.restoreAllMocks()
+	})
+})

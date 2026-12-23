@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 – 2026-12-24
+
+### Fixed
+
+- Loading a second file (or calling `clear()`) before the first was done mixed the two models in one scene. The earlier load is now abandoned.
+
+### Changed
+
+- The demo model of the steam engine is called "Brick Steam Engine".
+
 ## 0.1.1 – 2026-12-23
 
 ### Security

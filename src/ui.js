@@ -260,15 +260,18 @@ export function mountViewer(container, options = {}) {
 	})
 	updateTree()
 
+	let loads = 0
 	return {
 		scene,
 		async load(buffer, loadOptions) {
+			const nr = ++loads
 			try {
 				await scene.load(buffer, loadOptions)
 				refreshChecks()
 			} catch (e) {
 				console.error('fcstd-js', e)
-				showNote(fmt(L.failed, { message: e.message }), true)
+				// not over a file that was opened after this one
+				if (nr === loads) showNote(fmt(L.failed, { message: e.message }), true)
 				throw e
 			}
 		},
