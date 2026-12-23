@@ -207,6 +207,8 @@ export async function readShape(model, obj) {
 
 // Objects FreeCAD keeps out of the tree (they live inside an App::Origin)
 const ORIGIN_TYPES = new Set(['App::Origin', 'App::Line', 'App::Plane', 'App::Point'])
+// Drawings and measurements have nothing to show in 3D
+const FLAT_TYPES = /^(TechDraw|Measure|Spreadsheet|Drawing)::/
 
 /**
  * The object hierarchy as FreeCAD's model tree shows it: an object sits under the group (App::Part, Body, Group)
@@ -217,7 +219,7 @@ const ORIGIN_TYPES = new Set(['App::Origin', 'App::Line', 'App::Plane', 'App::Po
  * @return {{obj: object, children: object[]}[]} root nodes
  */
 export function buildTree(model) {
-	const objs = model.objects.filter((o) => !ORIGIN_TYPES.has(o.type))
+	const objs = model.objects.filter((o) => !ORIGIN_TYPES.has(o.type) && !FLAT_TYPES.test(o.type))
 	const byName = new Map(objs.map((o) => [o.name, o]))
 	const claimedBy = new Map()
 	const claim = (parent, name) => {
@@ -236,5 +238,10 @@ export function buildTree(model) {
 			.filter((c) => !seen.has(c.name))
 			.map((c) => node(c, new Set([...seen, o.name]))),
 	})
-	return objs.filter((o) => !claimedBy.has(o.name)).map((o) => node(o, new Set()))
+	// a group that held only such objects is left out too
+	const prune = (n) => {
+		n.children = n.children.map(prune).filter(Boolean)
+		return n.obj.hasShape || n.children.length || !(n.obj.group.length || n.obj.type === 'App::DocumentObjectGroup') ? n : null
+	}
+	return objs.filter((o) => !claimedBy.has(o.name)).map((o) => prune(node(o, new Set()))).filter(Boolean)
 }

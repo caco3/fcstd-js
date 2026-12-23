@@ -120,3 +120,16 @@ describe('links', () => {
 		expect(by.Link.hasShape).toBe(true)
 	})
 })
+
+describe('buildTree leaves out what cannot be shown', () => {
+	it('drops drawings, measurements and the groups left empty', async () => {
+		const zip = new JSZip()
+		const t = [['TechDraw::DrawPage', 'Page'], ['Measure::MeasureLength', 'Len'], ['App::DocumentObjectGroup', 'Measurements'], ['Part::Box', 'Box']]
+		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="4">${t.map(([ty, n]) => `<Object type="${ty}" name="${n}"/>`).join('')}</Objects>
+			<ObjectData Count="4"><Object name="Measurements"><Properties>${prop('Group', 'App::PropertyLinkList', '<LinkList count="1"><Link value="Len"/></LinkList>')}</Properties></Object>
+			<Object name="Box"><Properties>${prop('Shape', 'Part::PropertyPartShape', '<Part file="Box.brp"/>')}</Properties></Object></ObjectData></Document>`)
+		zip.file('Box.brp', 'x')
+		const tree = buildTree(await parseFcstd(await zip.generateAsync({ type: 'uint8array' })))
+		expect(tree.map((n) => n.obj.name)).toEqual(['Box'])
+	})
+})
