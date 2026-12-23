@@ -2,12 +2,23 @@
 // FCStd parsing: zip + XML only, no rendering.
 import JSZip from 'jszip'
 
-const GROUP_PROPS = new Set(['Group'])
+const GROUP_PROPS = new Set(['Group', 'ElementList'])
 // Link properties that do NOT mean "this object is an input of the other one"
 const NON_INPUT_LINK_PROPS = new Set(['Group', 'Origin', 'OriginFeatures', 'Tip', 'BaseFeature_dummy', 'AttachmentSupport', 'Support', 'Source', 'XSource'])
 
 // Plain links; sub-element links (attachments, measurements, dimensions) do not make an object a child
 const LINK_TYPES = new Set(['App::PropertyLink', 'App::PropertyLinkList', 'App::PropertyLinkChild', 'App::PropertyLinkListChild'])
+
+function placementFromXml(pl) {
+	const n = (a) => Number(pl.getAttribute(a)) || 0
+	return { p: [n('Px'), n('Py'), n('Pz')], q: [n('Q0'), n('Q1'), n('Q2'), pl.getAttribute('Q3') === null ? 1 : n('Q3')] }
+}
+
+function readDoubles(bytes, width) {
+	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+	const count = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / (8 * width)))
+	return Array.from({ length: count }, (_, i) => Array.from({ length: width }, (_, k) => dv.getFloat64(4 + (i * width + k) * 8, true)))
+}
 
 function propValue(prop) {
 	const c = prop.firstElementChild
@@ -49,6 +60,8 @@ export async function parseFcstd(buffer, options = {}) {
 			color: null,
 			transparency: 0,
 			parent: null,
+			placement: null,
+			link: null,
 		})
 	}
 
@@ -60,10 +73,25 @@ export async function parseFcstd(buffer, options = {}) {
 			if (!obj) continue
 			const props = o.querySelector('Properties')
 			if (!props) continue
+			// App::Link, App::LinkElement and everything with a link extension (Draft link arrays)
+			const isLink = obj.type.startsWith('App::Link') || !!o.querySelector('Extensions > Extension[type^="App::Link"]')
+			if (isLink) obj.link = { target: null, transform: false, files: {}, elements: null }
 			for (const p of props.children) {
 				const pname = p.getAttribute('name')
 				const ptype = p.getAttribute('type') || ''
-				if (pname === 'Label') {
+				if (pname === 'Placement') {
+					const pl = p.querySelector('PropertyPlacement')
+					if (pl) obj.placement = placementFromXml(pl)
+				} else if (isLink && pname === 'LinkedObject') {
+					const x = p.querySelector('XLink, Link')
+					// links into other documents cannot be shown
+					if (x && !x.getAttribute('file')) obj.link.target = x.getAttribute('name') || x.getAttribute('value') || null
+				} else if (isLink && pname === 'LinkTransform') {
+					obj.link.transform = propValue(p) === 'true'
+				} else if (isLink && (pname === 'PlacementList' || pname === 'ScaleList')) {
+					const f = p.firstElementChild?.getAttribute('file')
+					if (f) obj.link.files[pname] = f
+				} else if (pname === 'Label') {
 					obj.label = propValue(p) || obj.name
 				} else if (pname === 'Shape') {
 					const part = p.querySelector('Part')
@@ -74,12 +102,22 @@ export async function parseFcstd(buffer, options = {}) {
 						const v = l.getAttribute('value') || l.getAttribute('obj')
 						if (!v) continue
 						if (pname === 'Tip') obj.tip = v
+						if (isLink && pname === 'Base' && !obj.link.target) obj.link.target = v
 						if (GROUP_PROPS.has(pname)) obj.group.push(v)
 						else if (!NON_INPUT_LINK_PROPS.has(pname)) obj.inputs.add(v)
 					}
 				}
 			}
 		}
+	}
+
+	// --- link placements (binary files: uint32 count, then 7 doubles x y z qx qy qz qw / 3 doubles per element) ---
+	for (const o of objects.values()) {
+		if (!o.link) continue
+		const { PlacementList: pf, ScaleList: sf } = o.link.files
+		const pls = pf && zip.file(pf) ? readDoubles(await zip.file(pf).async('uint8array'), 7) : []
+		const scs = sf && zip.file(sf) ? readDoubles(await zip.file(sf).async('uint8array'), 3) : []
+		if (pls.length) o.link.elements = pls.map((v, i) => ({ p: v.slice(0, 3), q: v.slice(3, 7), s: scs[i] || [1, 1, 1] }))
 	}
 
 	// --- GUI data (optional) ---
@@ -126,9 +164,22 @@ export async function parseFcstd(buffer, options = {}) {
 	for (const o of objects.values()) {
 		if (o.visible === null) {
 			// no GUI info (file saved headless): show only "final" shapes
-			o.visible = !!o.shapeFile && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type)
+			o.visible = (!!o.shapeFile || !!o.link) && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type)
 		}
 		o.hasShape = !!o.shapeFile && zip.file(o.shapeFile) && zip.file(o.shapeFile)._data.uncompressedSize > 0
+	}
+	// a link shows the shapes of what it points to (a container: of everything in it)
+	const leaves = (o, seen = new Set()) => {
+		if (!o || seen.has(o.name)) return []
+		seen.add(o.name)
+		if (o.hasShape && !o.link) return [o]
+		if (o.link) return o.link.target ? leaves(objects.get(o.link.target), seen) : []
+		return o.group.flatMap((c) => leaves(objects.get(c), seen))
+	}
+	for (const o of objects.values()) {
+		if (!o.link || !o.link.target || o.hasShape) continue
+		o.link.leaves = leaves(objects.get(o.link.target)).map((l) => l.name)
+		o.hasShape = o.link.leaves.length > 0
 	}
 
 	// PartDesign bodies: only the body's own shape (= its tip) is shown, features are intermediates

@@ -18,6 +18,10 @@ export const VIEWS = {
 	right: [1, 0, 0],
 }
 
+function matrixOf(p, q, sc = [1, 1, 1]) {
+	return new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion(...q).normalize(), new THREE.Vector3(...sc))
+}
+
 const DEFAULT_COLOR = 0xc8ccd2
 
 export class FcstdScene extends EventTarget {
@@ -165,43 +169,78 @@ export class FcstdScene extends EventTarget {
 		return loadOcct({ wasmUrl: this.options.wasmUrl })
 	}
 
-	async _ensureMesh(it, occt) {
-		if (it.loaded || !it.obj.hasShape) return
-		it.loaded = true
-		let res
-		try {
-			res = await occt.ReadBrepFile(await readShape(this.model, it.obj))
-		} catch (e) {
-			this._failed(it, e.message || String(e))
-			return
+	/** The tessellation of one object's shape, converted once however many links point at it. */
+	_tessellate(obj, occt) {
+		this._tess ??= new Map()
+		if (!this._tess.has(obj.name)) {
+			this._tess.set(obj.name, (async () => {
+				const res = await occt.ReadBrepFile(await readShape(this.model, obj))
+				if (!res || !res.success) throw new Error('the shape could not be read')
+				return res.meshes.filter((m) => m.attributes.position.array.length).map((m) => {
+					const g = new THREE.BufferGeometry()
+					g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3))
+					if (m.attributes.normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3))
+					g.setIndex(m.index.array)
+					if (!m.attributes.normal) g.computeVertexNormals()
+					return { geometry: g, edges: new THREE.EdgesGeometry(g, 30), triangles: m.index.array.length / 3 }
+				})
+			})())
 		}
-		if (!res || !res.success) {
-			this._failed(it, 'the shape could not be read')
-			return
-		}
-		const o = it.obj
+		return this._tess.get(obj.name)
+	}
+
+	/** Adds the meshes of a shape to an item, each with the transform (a Matrix4) if there is one. */
+	_addParts(it, parts, colourFrom, matrix) {
+		const o = colourFrom
 		const colour = o.color ? new THREE.Color(o.color.r / 255, o.color.g / 255, o.color.b / 255) : new THREE.Color(DEFAULT_COLOR)
-		for (const m of res.meshes) {
-			if (!m.attributes.position.array.length) continue
-			const g = new THREE.BufferGeometry()
-			g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3))
-			if (m.attributes.normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3))
-			g.setIndex(m.index.array)
-			this._triangles += m.index.array.length / 3
-			if (!m.attributes.normal) g.computeVertexNormals()
+		for (const part of parts) {
+			this._triangles += part.triangles
 			const mat = new THREE.MeshStandardMaterial({
 				color: colour, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide,
 				polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 				transparent: o.transparency > 0, opacity: 1 - o.transparency / 100,
 				wireframe: this.settings.wireframe,
 			})
-			const mesh = new THREE.Mesh(g, mat)
-			mesh.userData.name = o.name
-			it.group.add(mesh)
-			const lines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: 0x151820 }))
+			const mesh = new THREE.Mesh(part.geometry, mat)
+			mesh.userData.name = it.obj.name
+			const lines = new THREE.LineSegments(part.edges, new THREE.LineBasicMaterial({ color: 0x151820 }))
 			lines.userData.isEdges = true
 			lines.visible = this.settings.edges && !this.settings.wireframe
-			it.group.add(lines)
+			for (const m of [mesh, lines]) {
+				if (matrix) {
+					m.matrixAutoUpdate = false
+					m.matrix.copy(matrix)
+				}
+				it.group.add(m)
+			}
+		}
+	}
+
+	async _ensureMesh(it, occt) {
+		if (it.loaded || !it.obj.hasShape) return
+		it.loaded = true
+		const o = it.obj
+		try {
+			if (o.link) {
+				const byName = new Map(this.model.objects.map((x) => [x.name, x]))
+				const placement = o.placement ? matrixOf(o.placement.p, o.placement.q) : new THREE.Matrix4()
+				const elements = o.link.elements || [{ p: [0, 0, 0], q: [0, 0, 0, 1], s: [1, 1, 1] }]
+				for (const name of o.link.leaves) {
+					const leaf = byName.get(name)
+					const parts = await this._tessellate(leaf, occt)
+					// the saved shape carries its own placement; unless the link takes it over, undo it
+					const undo = !o.link.transform && leaf.placement ? matrixOf(leaf.placement.p, leaf.placement.q).invert() : new THREE.Matrix4()
+					for (const el of elements) {
+						const m = placement.clone().multiply(matrixOf(el.p, el.q, el.s)).multiply(undo)
+						this._addParts(it, parts, o.color ? o : leaf, m)
+					}
+				}
+			} else {
+				this._addParts(it, await this._tessellate(o, occt), o)
+			}
+		} catch (e) {
+			this._failed(it, e.message || String(e))
+			return
 		}
 		it.empty = !it.group.children.length
 		this.requestRender()
@@ -227,6 +266,7 @@ export class FcstdScene extends EventTarget {
 		this.tree = []
 		this.selected = null
 		this._triangles = 0
+		this._tess = new Map()
 		this.requestRender()
 	}
 

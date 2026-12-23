@@ -87,3 +87,36 @@ describe('buildTree like the FreeCAD model tree', () => {
 		expect(tree[0].children[0].children.map((n) => n.obj.name)).toEqual(['Sk'])
 	})
 })
+
+describe('links', () => {
+	it('reads link arrays: target, placement list and scales, and gives the link the geometry of its target', async () => {
+		const zip = new JSZip()
+		const doubles = (rows) => {
+			const b = new DataView(new ArrayBuffer(4 + rows.flat().length * 8))
+			b.setUint32(0, rows.length, true)
+			rows.flat().forEach((v, i) => b.setFloat64(4 + i * 8, v, true))
+			return new Uint8Array(b.buffer)
+		}
+		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="3">
+			<Object type="Part::Box" name="Box"/><Object type="Part::FeaturePython" name="Array" Extensions="True"/><Object type="App::Link" name="Link"/></Objects>
+			<ObjectData Count="3">
+			<Object name="Box"><Properties>${prop('Shape', 'Part::PropertyPartShape', '<Part file="Box.brp"/>')}${prop('Placement', 'App::PropertyPlacement', '<PropertyPlacement Px="1" Py="0" Pz="0" Q0="0" Q1="0" Q2="0" Q3="1"/>')}</Properties></Object>
+			<Object name="Array" Extensions="True"><Extensions Count="1"><Extension type="App::LinkExtensionPython" name="LinkExtensionPython"></Extension></Extensions><Properties>
+				${prop('Base', 'App::PropertyLink', '<Link value="Box"/>')}${prop('PlacementList', 'App::PropertyPlacementList', '<PlacementList file="PlacementList"/>')}${prop('ScaleList', 'App::PropertyVectorList', '<VectorList file="ScaleList"/>')}</Properties></Object>
+			<Object name="Link"><Properties>${prop('LinkedObject', 'App::PropertyXLink', '<XLink file="" name="Box"/>')}${prop('LinkTransform', 'App::PropertyBool', '<Bool value="true"/>')}</Properties></Object>
+			</ObjectData></Document>`)
+		zip.file('Box.brp', 'x')
+		zip.file('PlacementList', doubles([[0, 0, 0, 0, 0, 0, 1], [10, 0, 0, 0, 0, 0, 1]]))
+		zip.file('ScaleList', doubles([[1, 1, 1], [2, 2, 2]]))
+		const m = await parseFcstd(await zip.generateAsync({ type: 'uint8array' }))
+		const by = Object.fromEntries(m.objects.map((o) => [o.name, o]))
+		expect(by.Box.placement.p).toEqual([1, 0, 0])
+		expect(by.Array.link.target).toBe('Box')
+		expect(by.Array.link.elements).toEqual([{ p: [0, 0, 0], q: [0, 0, 0, 1], s: [1, 1, 1] }, { p: [10, 0, 0], q: [0, 0, 0, 1], s: [2, 2, 2] }])
+		expect(by.Array.link.leaves).toEqual(['Box'])
+		expect(by.Array.hasShape).toBe(true)
+		expect(by.Link.link.target).toBe('Box')
+		expect(by.Link.link.transform).toBe(true)
+		expect(by.Link.hasShape).toBe(true)
+	})
+})

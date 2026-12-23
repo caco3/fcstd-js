@@ -33,11 +33,12 @@ scene.dispose()
 The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree. Left-drag rotates around the point under the cursor (option `rotateAroundCursor`, default on), the wheel zooms towards the cursor.
 PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
-Not yet: links (`App::Link`, link arrays), per-face colours, sketches and other wires (see the to do list below).
+Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target. Not yet: per-face colours, sketches and other wires (see the to do list below).
 
 ## To do
 
-- [ ] Links: `App::Link`, `App::LinkGroup` and Draft link arrays (`Part::FeaturePython` with `LinkExtensionPython`: `Base`, `PlacementList`, `ScaleList` files). Instance the linked meshes with each placement.
+- [x] Links: `App::Link`, `App::LinkGroup` and Draft link arrays are drawn by instancing the target's meshes with each placement (tested on arrays; plain `App::Link` and link groups only on a synthetic file so far, please try real ones).
+- [ ] Link details: per-element visibility and colour overrides, `ScaleVector`, links to other documents.
 - [ ] Performance of loading: shapes are converted in parallel by a worker pool (done, Raumgestaltung 11.5 s sequential, 9 s with software GL); next cache tessellations, skip the parse of unused files, compute edges off the main thread.
 - [ ] Performance of rotating and zooming: heavy models are drawn at lower resolution while moving (done); next fewer draw calls (merge static meshes and edges), lower pixel ratio while dragging, frustum and size culling for small parts.
 - [ ] Per-face colours (`DiffuseColor`).
