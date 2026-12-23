@@ -81,7 +81,7 @@ npm run test:browser     # builds the widget and opens the demo files in headles
 - [x] Assemblies with links to external documents (the apps still have to pass a `resolve` function; not tested with a real
       assembly from the Assembly workbench).
 - [x] Meshes (`Mesh::Feature`).
-- [ ] First release: tag it, then pin `FCSTD_JS_REF` in the other two repos to it.
+- [ ] After the release `v0.1.0`: pin `FCSTD_JS_REF` in the other two repos to it.
 
 ## Licence
 
