@@ -19,6 +19,7 @@ const DEFAULT_LABELS = {
 	view: 'View', iso: 'Isometric', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right',
 	fit: 'Fit', edges: 'Edges', wireframe: 'Wireframe', objects: 'Objects',
 	preparing: 'Preparing {label} ({done}/{total})', convertFailed: 'Could not convert {label}: {message}',
+	missing: 'Linked files not available: {files}', document: 'Document',
 	noWebgl: 'WebGL is not available in this browser, so the 3D view cannot be shown. In Chrome, switch on "Use graphics acceleration when available" in the system settings and check chrome://gpu.', failed: 'This file cannot be shown: {message}',
 }
 
@@ -42,7 +43,7 @@ const CSS = `
 .fcstd-ui .fcstd-row.off .fcstd-label { opacity: 0.55; }
 .fcstd-ui .fcstd-row.sel { background: color-mix(in srgb, var(--_accent) 25%, transparent); }
 .fcstd-ui .fcstd-fold { width: 16px; height: 16px; flex: none; padding: 0; min-height: 0; border: 0; background: none; position: relative; }
-.fcstd-ui .fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--_muted); border-bottom: 2px solid var(--_muted); transform: rotate(45deg) translate(-1px, -1px); }
+.fcstd-ui button.fcstd-fold::before { content: ''; position: absolute; inset: 4px 5px; border-right: 2px solid var(--_muted); border-bottom: 2px solid var(--_muted); transform: rotate(45deg) translate(-1px, -1px); }
 .fcstd-ui .fcstd-fold.closed::before { transform: rotate(-45deg); }
 .fcstd-ui .fcstd-sw { width: 10px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px var(--_border); }
 .fcstd-ui .fcstd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: 1; }
@@ -71,9 +72,9 @@ const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k])
  * Mounts the viewer widget into a container (which needs a size).
  *
  * @param {HTMLElement} container
- * @param {object} [options] background, edges, wireframe and wasmUrl as for FcstdScene; labels: translated texts (see DEFAULT_LABELS)
+ * @param {object} [options] background, edges, wireframe, resolve, cache, persistentCache and wasmUrl as for FcstdScene; labels: translated texts (see DEFAULT_LABELS)
  * @param {boolean} [options.showTree] show the object tree at start (default: when the container is wider than 700px)
- * @return {{scene: FcstdScene, load: (buffer: ArrayBuffer) => Promise<void>, refreshTheme: () => void, dispose: () => void}}
+ * @return {{scene: FcstdScene, load: (buffer: ArrayBuffer, options?: {path?: string}) => Promise<void>, refreshTheme: () => void, dispose: () => void}}
  */
 export function mountViewer(container, options = {}) {
 	addCss()
@@ -101,7 +102,8 @@ export function mountViewer(container, options = {}) {
 	const bg = () => getComputedStyle(probe).backgroundColor || '#ffffff'
 	let scene
 	try {
-		scene = new FcstdScene(canvas, { wasmUrl: options.wasmUrl, background: bg(), edges: edges.checked, wireframe: wire.checked })
+		const { wasmUrl, resolve, cache, persistentCache } = options
+		scene = new FcstdScene(canvas, { wasmUrl, resolve, cache, persistentCache, background: bg(), edges: edges.checked, wireframe: wire.checked })
 	} catch (e) {
 		// No WebGL (graphics acceleration switched off, blocklisted GPU, remote desktop): say so instead of showing an empty view
 		console.error('fcstd-js: no WebGL', e)
@@ -120,6 +122,8 @@ export function mountViewer(container, options = {}) {
 
 	let treeShown = options.showTree ?? root.clientWidth > 700
 	let rows = new Map()
+	let docRow = null
+	let roots = []
 	let problem = ''
 	const showNote = (text, error) => {
 		note.hidden = !text
@@ -133,6 +137,13 @@ export function mountViewer(container, options = {}) {
 			row.classList.toggle('off', s === false)
 			cb.indeterminate = s === 'mixed'
 		}
+		if (!docRow) return
+		const states = roots.map((name) => scene.state(name))
+		const all = states.every((s) => s === true)
+		const none = states.every((s) => s === false)
+		docRow.cb.checked = all
+		docRow.cb.indeterminate = !all && !none
+		docRow.row.classList.toggle('off', none)
 	}
 	const updateTree = () => {
 		treeEl.hidden = !(treeShown && rows.size)
@@ -148,7 +159,10 @@ export function mountViewer(container, options = {}) {
 			for (const { obj, children } of list) {
 				const cb = el('input', { type: 'checkbox' })
 				const sw = el('span', { className: 'fcstd-sw' })
-				if (obj.hasShape) sw.style.background = obj.color ? `rgb(${obj.color.r},${obj.color.g},${obj.color.b})` : '#c8ccd2'
+				// a link has no colour of its own: show that of what it draws
+				const first = obj.instances?.[0]
+				const color = obj.color || first?.material?.color || first?.doc.byName.get(first.name).color
+				if (obj.hasShape) sw.style.background = color ? `rgb(${color.r},${color.g},${color.b})` : '#c8ccd2'
 				const label = el('span', { className: 'fcstd-label', textContent: obj.label, title: `${obj.label} (${obj.type})` })
 				const fold = children.length ? el('button', { type: 'button', className: 'fcstd-fold' }) : el('span', { className: 'fcstd-fold' })
 				// sketches, pages and the like have nothing to switch on
@@ -175,7 +189,26 @@ export function mountViewer(container, options = {}) {
 				}
 			}
 		}
-		draw(nodes, treeEl)
+		// like FreeCAD, the document is the root of the tree
+		const cb = el('input', { type: 'checkbox' })
+		const fold = el('button', { type: 'button', className: 'fcstd-fold' })
+		const name = scene.model?.label || L.document
+		const row = el('div', { className: 'fcstd-row fcstd-document' }, fold, cb, el('span', { className: 'fcstd-label', textContent: name, title: name }))
+		const li = el('li', {}, row)
+		treeEl.append(el('ul', {}, li))
+		draw(nodes, li)
+		const sub = li.lastElementChild
+		fold.addEventListener('click', () => {
+			sub.hidden = !sub.hidden
+			fold.classList.toggle('closed', sub.hidden)
+		})
+		cb.addEventListener('change', async () => {
+			const on = cb.checked
+			for (const n of roots) await scene.setVisible(n, on)
+			refreshChecks()
+		})
+		docRow = { cb, row }
+		roots = nodes.map((n) => n.obj.name)
 		refreshChecks()
 		updateTree()
 	}
@@ -193,6 +226,10 @@ export function mountViewer(container, options = {}) {
 	})
 	scene.addEventListener('problem', (e) => {
 		problem = fmt(L.convertFailed, e.detail)
+		showNote(problem, true)
+	})
+	scene.addEventListener('missing', (e) => {
+		problem = fmt(L.missing, { files: e.detail.files.join(', ') })
 		showNote(problem, true)
 	})
 	scene.addEventListener('select', (e) => {
@@ -225,9 +262,9 @@ export function mountViewer(container, options = {}) {
 
 	return {
 		scene,
-		async load(buffer) {
+		async load(buffer, loadOptions) {
 			try {
-				await scene.load(buffer)
+				await scene.load(buffer, loadOptions)
 				refreshChecks()
 			} catch (e) {
 				console.error('fcstd-js', e)

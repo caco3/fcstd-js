@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What FcstdScene needs outside a browser. The test file mocks WebGLRenderer and the worker pool with these.
+import { createRequire } from 'node:module'
+import { convertBrep, convertMesh } from '../../src/convert.js'
+
+export class FakeRenderer {
+	setPixelRatio() {}
+	setSize() {}
+	setClearColor() {}
+	render() {}
+	dispose() {}
+}
+
+let occt
+export const conversions = { count: 0 }
+/** The worker pool without workers: the real OpenCASCADE module in this thread */
+export function loadOcct() {
+	return {
+		size: 2,
+		async convert(data, kind) {
+			conversions.count++
+			if (kind === 'mesh') return convertMesh(data)
+			occt ??= createRequire(process.cwd() + '/package.json')('occt-import-js')()
+			return convertBrep(await occt, data)
+		},
+	}
+}
+
+export function canvas(width = 800, height = 600) {
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		disconnect() {}
+	}
+	const el = document.createElement('canvas')
+	const box = document.createElement('div')
+	box.append(el)
+	for (const e of [el, box]) {
+		Object.defineProperty(e, 'clientWidth', { value: width })
+		Object.defineProperty(e, 'clientHeight', { value: height })
+	}
+	el.getBoundingClientRect = () => ({ left: 0, top: 0, width, height })
+	return el
+}

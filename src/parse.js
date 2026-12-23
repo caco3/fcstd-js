@@ -20,6 +20,26 @@ function readDoubles(bytes, width) {
 	return Array.from({ length: count }, (_, i) => Array.from({ length: width }, (_, k) => dv.getFloat64(4 + (i * width + k) * 8, true)))
 }
 
+/** A material list file (FreeCAD >= 1.0): uint32 count, then per material ambient, diffuse, specular, emissive (uint32 0xRRGGBBAA), shininess, transparency */
+function readMaterials(bytes) {
+	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+	const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 24))
+	return Array.from({ length: n }, (_, i) => ({ color: colorFromUint(dv.getUint32(4 + i * 24 + 4, true)), transparency: Math.round(dv.getFloat32(4 + i * 24 + 20, true) * 100) || 0 }))
+}
+
+/** A colour list file: uint32 count, then uint32 0xRRGGBBAA each */
+function readColors(bytes) {
+	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+	const count = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 4))
+	return Array.from({ length: count }, (_, i) => colorFromUint(dv.getUint32(4 + i * 4, true)))
+}
+
+/** A boost::dynamic_bitset as FreeCAD writes it: the first element is the rightmost character */
+function bits(prop) {
+	const v = prop.firstElementChild?.getAttribute('value') || ''
+	return [...v].reverse().map((c) => c === '1')
+}
+
 function propValue(prop) {
 	const c = prop.firstElementChild
 	return c ? c.getAttribute('value') : null
@@ -30,21 +50,24 @@ function colorFromUint(v) {
 	return { r: (v >>> 24) & 255, g: (v >>> 16) & 255, b: (v >>> 8) & 255 }
 }
 
-/**
- * Reads the structure of a .FCStd file (a zip with Document.xml, GuiDocument.xml and one BREP file per shape).
- *
- * @param {ArrayBuffer|Uint8Array|Blob} buffer the file
- * @param {object} [options]
- * @param {typeof DOMParser} [options.DOMParser] XML parser class, for use outside a browser
- * @return {Promise<{zip: object, objects: object[], hasGui: boolean, thumbnail: object|null}>}
- */
-export async function parseFcstd(buffer, options = {}) {
+// Containers whose placement applies to what is in them
+const GEO_TYPES = new Set(['App::Part', 'Assembly::AssemblyObject', 'Assembly::AssemblyLink'])
+const isGeoContainer = (o) => GEO_TYPES.has(o.type) || o.type === 'PartDesign::Body' || (!!o.link && o.group.length > 0)
+
+async function readFile(zip, name) {
+	const f = name && zip.file(name)
+	return f ? f.async('uint8array') : null
+}
+
+/** Reads one document: its objects with their properties, without relating them to other documents. */
+async function readDocument(buffer, DomParser) {
 	const zip = await JSZip.loadAsync(buffer)
 	const docFile = zip.file('Document.xml')
 	if (!docFile) throw new Error('Not a FreeCAD file: Document.xml missing')
-	const parser = new (options.DOMParser || globalThis.DOMParser)()
+	const parser = new DomParser()
 	const doc = parser.parseFromString(await docFile.async('string'), 'application/xml')
 	if (doc.querySelector('parsererror')) throw new Error('Document.xml could not be parsed')
+	const label = doc.querySelector('Document > Properties > Property[name="Label"] > String')?.getAttribute('value') || ''
 
 	// --- object list (types) ---
 	const objects = new Map()
@@ -54,15 +77,20 @@ export async function parseFcstd(buffer, options = {}) {
 			type: o.getAttribute('type') || '',
 			label: o.getAttribute('name'),
 			shapeFile: null,
+			meshFile: null,
+			meshEdges: false,
 			group: [],
 			inputs: new Set(),
 			visible: null,
 			color: null,
+			lineColor: null,
 			transparency: 0,
 			parent: null,
+			geoParent: null,
 			placement: null,
 			link: null,
 			faceColors: null,
+			instances: [],
 		})
 	}
 
@@ -76,22 +104,37 @@ export async function parseFcstd(buffer, options = {}) {
 			if (!props) continue
 			// App::Link, App::LinkElement and everything with a link extension (Draft link arrays)
 			const isLink = obj.type.startsWith('App::Link') || !!o.querySelector('Extensions > Extension[type^="App::Link"]')
-			if (isLink) obj.link = { target: null, transform: false, files: {}, elements: null }
+			if (isLink) obj.link = { target: null, file: null, transform: false, scale: [1, 1, 1], files: {}, elements: null, count: 0, visibility: [], material: null, materials: [], coloured: [], faces: [] }
 			for (const p of props.children) {
 				const pname = p.getAttribute('name')
 				const ptype = p.getAttribute('type') || ''
+				const child = p.firstElementChild
 				if (pname === 'Placement') {
 					const pl = p.querySelector('PropertyPlacement')
 					if (pl) obj.placement = placementFromXml(pl)
 				} else if (isLink && pname === 'LinkedObject') {
 					const x = p.querySelector('XLink, Link')
-					// links into other documents cannot be shown
-					if (x && !x.getAttribute('file')) obj.link.target = x.getAttribute('name') || x.getAttribute('value') || null
+					if (x) {
+						obj.link.file = x.getAttribute('file') || null
+						obj.link.target = x.getAttribute('name') || x.getAttribute('value') || null
+					}
 				} else if (isLink && pname === 'LinkTransform') {
 					obj.link.transform = propValue(p) === 'true'
+				} else if (isLink && pname === 'ElementCount') {
+					obj.link.count = Number(propValue(p)) || 0
+				} else if (isLink && pname === 'VisibilityList') {
+					obj.link.visibility = bits(p)
+				} else if (isLink && pname === 'ScaleVector' && child) {
+					const v = ['valueX', 'valueY', 'valueZ'].map((a) => Number(child.getAttribute(a) ?? 1))
+					if (v.every((x) => Number.isFinite(x) && x !== 0)) obj.link.scale = v
 				} else if (isLink && (pname === 'PlacementList' || pname === 'ScaleList')) {
-					const f = p.firstElementChild?.getAttribute('file')
+					const f = child?.getAttribute('file')
 					if (f) obj.link.files[pname] = f
+				} else if (isLink && pname === 'ColoredElements') {
+					// names like Face6, 1.Face6 (of one array element) or Pin.Face1 (of an object in the target)
+					obj.link.coloured = [...p.querySelectorAll('Sub')].map((x) => x.getAttribute('value'))
+				} else if (pname === 'Mesh' && ptype === 'Mesh::PropertyMeshKernel') {
+					obj.meshFile = child?.getAttribute('file') || null
 				} else if (pname === 'Label') {
 					obj.label = propValue(p) || obj.name
 				} else if (pname === 'Shape') {
@@ -115,95 +158,125 @@ export async function parseFcstd(buffer, options = {}) {
 	// --- link placements (binary files: uint32 count, then 7 doubles x y z qx qy qz qw / 3 doubles per element) ---
 	for (const o of objects.values()) {
 		if (!o.link) continue
-		const { PlacementList: pf, ScaleList: sf } = o.link.files
-		const pls = pf && zip.file(pf) ? readDoubles(await zip.file(pf).async('uint8array'), 7) : []
-		const scs = sf && zip.file(sf) ? readDoubles(await zip.file(sf).async('uint8array'), 3) : []
+		const pf = await readFile(zip, o.link.files.PlacementList)
+		const sf = await readFile(zip, o.link.files.ScaleList)
+		const pls = pf ? readDoubles(pf, 7) : []
+		const scs = sf ? readDoubles(sf, 3) : []
 		if (pls.length) o.link.elements = pls.map((v, i) => ({ p: v.slice(0, 3), q: v.slice(3, 7), s: scs[i] || [1, 1, 1] }))
 	}
 
-	// --- GUI data (optional) ---
+	const hasGui = await readGui(zip, objects, parser)
+	return { zip, label, objects: [...objects.values()], byName: objects, hasGui }
+}
+
+/** Colours and visibility from GuiDocument.xml. @return {Promise<boolean>} whether there is such data */
+async function readGui(zip, objects, parser) {
 	let hasGui = false
 	const guiFile = zip.file('GuiDocument.xml')
-	if (guiFile) {
-		const gdoc = parser.parseFromString(await guiFile.async('string'), 'application/xml')
-		for (const vp of gdoc.querySelectorAll('ViewProviderData > ViewProvider')) {
-			const obj = objects.get(vp.getAttribute('name'))
-			if (!obj) continue
-			hasGui = true
-			const props = vp.querySelector('Properties')
-			if (!props) continue
-			for (const p of props.children) {
-				const n = p.getAttribute('name')
-				if (n === 'Visibility') obj.visible = propValue(p) === 'true'
-				else if (n === 'ShapeColor') {
-					const c = p.querySelector('PropertyColor')
-					if (c) obj.color = colorFromUint(c.getAttribute('value'))
-				} else if (n === 'ShapeAppearance') {
-					// FreeCAD >= 1.0: material list; use first diffuse colour if no ShapeColor
-					if (!obj.color) {
-						const m = p.querySelector('Material, MaterialList > *, [diffuseColor]')
-						if (m && m.getAttribute('diffuseColor')) obj.color = colorFromUint(m.getAttribute('diffuseColor'))
-					}
-					// FreeCAD >= 1.0 keeps the list in a binary file: uint32 count, then per material
-					// ambient, diffuse, specular, emissive (uint32 0xRRGGBBAA), shininess, transparency
-					const f = p.querySelector('MaterialList')?.getAttribute('file')
-					if (f && zip.file(f)) {
-						const bytes = await zip.file(f).async('uint8array')
-						const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-						const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 24))
-						const cols = Array.from({ length: n }, (_, i) => colorFromUint(dv.getUint32(4 + i * 24 + 4, true)))
-						if (n === 1 && !obj.color) obj.color = cols[0]
-						else if (n > 1) {
-							obj.faceColors = cols
-							obj.color ??= cols[0]
-						}
-					}
-				} else if (n === 'DiffuseColor') {
-					// older files: colour list file, uint32 count then 0xRRGGBBAA per face; used when there is more than one
-					const f = p.querySelector('ColorList')?.getAttribute('file')
-					if (f && zip.file(f) && !obj.faceColors) {
-						const bytes = await zip.file(f).async('uint8array')
-						const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-						const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 4))
-						if (n > 1) obj.faceColors = Array.from({ length: n }, (_, i) => colorFromUint(dv.getUint32(4 + i * 4, true)))
-					}
-				} else if (n === 'Transparency') {
-					obj.transparency = Number(propValue(p)) || 0
+	if (!guiFile) return hasGui
+	const gdoc = parser.parseFromString(await guiFile.async('string'), 'application/xml')
+	for (const vp of gdoc.querySelectorAll('ViewProviderData > ViewProvider')) {
+		const obj = objects.get(vp.getAttribute('name'))
+		if (!obj) continue
+		hasGui = true
+		const props = vp.querySelector('Properties')
+		if (!props) continue
+		const override = { on: false, material: null, appearance: null, list: [], file: null, colors: null }
+		for (const p of props.children) {
+			const n = p.getAttribute('name')
+			if (n === 'Visibility') obj.visible = propValue(p) === 'true'
+			else if (obj.link && (n === 'ShapeColor' || n === 'ShapeAppearance')) {
+			// a link shows its target's colours; its own appearance is only what it would override them with
+				if (n === 'ShapeAppearance') override.appearance = p.querySelector('MaterialList')?.getAttribute('file')
+			} else if (n === 'ShapeColor' || n === 'LineColor') {
+				const c = p.querySelector('PropertyColor')
+				if (c) obj[n === 'ShapeColor' ? 'color' : 'lineColor'] = colorFromUint(c.getAttribute('value'))
+			} else if (n === 'ShapeAppearance') {
+				// FreeCAD >= 1.0: material list; use first diffuse colour if no ShapeColor
+				if (!obj.color) {
+					const m = p.querySelector('Material, MaterialList > *, [diffuseColor]')
+					if (m && m.getAttribute('diffuseColor')) obj.color = colorFromUint(m.getAttribute('diffuseColor'))
 				}
+				// FreeCAD >= 1.0 keeps the list in a binary file
+				const bytes = await readFile(zip, p.querySelector('MaterialList')?.getAttribute('file'))
+				if (bytes) {
+					const cols = readMaterials(bytes).map((m) => m.color)
+					if (cols.length === 1 && !obj.color) obj.color = cols[0]
+					else if (cols.length > 1) {
+						obj.faceColors = cols
+						obj.color ??= cols[0]
+					}
+				}
+			} else if (n === 'DiffuseColor') {
+				// older files: colour list file, uint32 count then 0xRRGGBBAA per face; used when there is more than one
+				const bytes = await readFile(zip, p.querySelector('ColorList')?.getAttribute('file'))
+				if (bytes && !obj.faceColors) {
+					const list = readColors(bytes)
+					if (list.length > 1) obj.faceColors = list
+				}
+			} else if (n === 'DisplayMode' && obj.meshFile) {
+				// Shaded (FreeCAD's default for meshes), Wireframe, Flat Lines, Points
+				obj.meshEdges = p.querySelector('Integer')?.getAttribute('value') === '2'
+			} else if (n === 'Transparency') {
+				obj.transparency = Number(propValue(p)) || 0
+			} else if (n === 'OverrideMaterial') override.on = propValue(p) === 'true'
+			else if (n === 'ShapeMaterial') override.material = p.firstElementChild
+			else if (n === 'OverrideMaterialList') override.list = bits(p)
+			else if (n === 'MaterialList') override.file = p.firstElementChild?.getAttribute('file')
+			else if (n === 'OverrideColorList') override.colors = p.firstElementChild?.getAttribute('file')
+		}
+		// appearance overrides of links: for the whole link, or per array element
+		if (!obj.link) continue
+		const m = override.material
+		if (override.on) {
+			// FreeCAD >= 1.0 keeps the material in ShapeAppearance, older versions in ShapeMaterial
+			const appearance = await readFile(zip, override.appearance)
+			if (appearance) obj.link.material = readMaterials(appearance)[0] || null
+			else if (m?.getAttribute('diffuseColor')) {
+				obj.link.material = { color: colorFromUint(m.getAttribute('diffuseColor')), transparency: Math.round((Number(m.getAttribute('transparency')) || 0) * 100) }
 			}
 		}
+		const bytes = override.list.includes(true) && await readFile(zip, override.file)
+		if (bytes) obj.link.materials = readMaterials(bytes).map((x, i) => override.list[i] ? x : null)
+		// colours of single faces, in the order of the names in ColoredElements
+		const colors = obj.link.coloured.length && await readFile(zip, override.colors)
+		if (colors) {
+			const list = readColors(colors)
+			obj.link.faces = obj.link.coloured.slice(0, list.length).map((sub, i) => ({ sub, color: list[i] }))
+		}
 	}
+	return hasGui
+}
 
-	// --- hierarchy ---
+/** Parents, default visibility and what a PartDesign body shows; within one document. */
+function arrange(model) {
+	const objects = model.byName
 	for (const o of objects.values()) {
 		for (const child of o.group) {
 			const c = objects.get(child)
-			if (c) c.parent = o.name
+			if (!c) continue
+			c.parent = o.name
+			if (isGeoContainer(o)) c.geoParent = o.name
 		}
 	}
 	const usedAsInput = new Set()
 	for (const o of objects.values()) for (const i of o.inputs) usedAsInput.add(i)
 
-	// --- default visibility ---
 	for (const o of objects.values()) {
+		const file = o.shapeFile || o.meshFile
+		o.ownShape = !!(file && model.zip.file(file)?._data.uncompressedSize > 0)
 		if (o.visible === null) {
-			// no GUI info (file saved headless): show only "final" shapes
-			o.visible = (!!o.shapeFile || !!o.link) && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type)
+			// no GUI info (file saved headless): show only "final" shapes, and all containers
+			o.visible = GEO_TYPES.has(o.type) || ((!!o.shapeFile || !!o.meshFile || !!o.link) && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type))
 		}
-		o.hasShape = !!o.shapeFile && zip.file(o.shapeFile) && zip.file(o.shapeFile)._data.uncompressedSize > 0
 	}
-	// a link shows the shapes of what it points to (a container: of everything in it)
-	const leaves = (o, seen = new Set()) => {
-		if (!o || seen.has(o.name)) return []
-		seen.add(o.name)
-		if (o.hasShape && !o.link) return [o]
-		if (o.link) return o.link.target ? leaves(objects.get(o.link.target), seen) : []
-		return o.group.flatMap((c) => leaves(objects.get(c), seen))
-	}
+	// elements of a link array that exist as objects: FreeCAD saves them as hidden, the array says which are shown
 	for (const o of objects.values()) {
-		if (!o.link || !o.link.target || o.hasShape) continue
-		o.link.leaves = leaves(objects.get(o.link.target)).map((l) => l.name)
-		o.hasShape = o.link.leaves.length > 0
+		if (!o.link) continue
+		o.group.forEach((name, i) => {
+			const element = objects.get(name)
+			if (element?.type === 'App::LinkElement') element.visible = o.link.visibility[i] !== false
+		})
 	}
 
 	// PartDesign bodies: only the body's own shape (= its tip) is shown, features are intermediates
@@ -215,29 +288,157 @@ export async function parseFcstd(buffer, options = {}) {
 			o.faceColors = tip.faceColors
 			o.color = tip.color
 		} else if (tip?.color && !o.color) o.color = tip.color
-		if (o.hasShape && (o.visible || (tip && tip.visible))) o.visible = true
+		if (o.ownShape && (o.visible || (tip && tip.visible))) o.visible = true
 		for (const c of o.group) {
 			const co = objects.get(c)
 			if (co) co.visible = false
 		}
 	}
+}
 
-	return {
-		zip,
-		objects: [...objects.values()],
-		hasGui,
-		thumbnail: zip.file('thumbnails/Thumbnail.png'),
+/** The step of an instance chain that puts something into the coordinates of a container */
+const stepOf = (o) => ({ ...(o.placement || { p: [0, 0, 0], q: [0, 0, 0, 1] }), s: o.link?.scale || [1, 1, 1] })
+// a material for the whole of something replaces the face colours set further in
+const under = (instances, steps, material) => instances.map((i) => ({ ...i, chain: [...steps, ...i.chain], material: material || i.material, faces: material ? null : i.faces }))
+
+/**
+ * The face colours of a link on top of an instance of it.
+ *
+ * @param {object} instance its path: the names from the link's target (or, in a container, its member) to the shape
+ * @param {object} link
+ * @param {number} element which array element or member of the container this is
+ */
+function painted(instance, link, element) {
+	const faces = {}
+	// colours for all elements first, so that those of one element win
+	for (const indexed of [false, true]) {
+		for (const { sub, color } of link.faces) {
+			const names = sub.split('.')
+			const face = /^Face(\d+)$/.exec(names.pop())
+			const index = /^\d+$/.test(names[0]) ? Number(names.shift()) : null
+			if (!face || (index !== null) !== indexed || (indexed && index !== element)) continue
+			// inside a container the first name is the member, unless an index said which one
+			const path = link.container && !indexed ? instance.path : instance.path.slice(link.container ? 1 : 0)
+			if (names.join('.') === path.join('.')) faces[face[1] - 1] = color
+		}
+	}
+	return Object.keys(faces).length ? { ...instance, faces: { ...instance.faces, ...faces } } : instance
+}
+
+/**
+ * What an object draws, in the coordinates of its container (its own placement included): the shapes of itself,
+ * of the target of a link, or of the visible objects in a container.
+ */
+function geometry(model, o, externals, seen) {
+	const key = model.path + '#' + o.name
+	if (seen.has(key)) return []
+	const path = new Set(seen).add(key)
+	const members = () => o.group.map((n) => model.byName.get(n)).filter((c) => c && c.visible)
+		.flatMap((c) => geometry(model, c, externals, path).map((i) => ({ ...i, path: [c.name, ...i.path] })))
+	// a mesh is saved without its placement, a shape with it
+	const own = () => o.ownShape ? [{ doc: model, name: o.name, path: [], chain: o.meshFile && !o.shapeFile && o.placement ? [o.placement] : [], material: null, faces: null }] : []
+	if (o.link) {
+		// link groups, and arrays whose elements are objects
+		if (o.group.length) return under(members(), [stepOf(o)], o.link.material).map((i) => painted(i, { ...o.link, container: true }, o.group.indexOf(i.path[0])))
+		const doc = o.link.file ? externals.get(resolvePath(model.path, o.link.file)) : model
+		const target = doc?.byName.get(o.link.target)
+		if (!target) return own()
+		let items = geometry(doc, target, externals, path)
+		// the target carries its own placement; unless the link takes it over, undo it
+		if (!o.link.transform && target.placement) items = under(items, [{ ...target.placement, inverse: true }])
+		let elements = o.link.elements
+		if (!elements) elements = o.link.count ? Array(o.link.count).fill({}) : [{}]
+		return elements.flatMap((el, i) => o.link.visibility[i] === false
+			? []
+			: under(items, [stepOf(o), el], o.link.materials[i] || o.link.material).map((x) => painted(x, o.link, i)))
+	}
+	if (o.ownShape) return own()
+	return o.group.length ? under(members(), o.placement && isGeoContainer(o) ? [stepOf(o)] : []) : []
+}
+
+function collectInstances(model, externals) {
+	for (const o of model.objects) {
+		const isContainer = o.group.length > 0 && (o.link || !o.ownShape)
+		if (!isContainer) {
+			let list = geometry(model, o, externals, new Set())
+			const seen = new Set()
+			let child = o
+			for (let p = model.byName.get(o.geoParent); p && !seen.has(p.name); p = model.byName.get(p.geoParent)) {
+				seen.add(p.name)
+				const name = child.name
+				list = under(list, [stepOf(p)], p.link?.material).map((i) => ({ ...i, path: [name, ...i.path] }))
+				if (p.link) list = list.map((i) => painted(i, { ...p.link, container: true }, p.group.indexOf(name)))
+				child = p
+			}
+			o.instances = list
+		}
+		o.hasShape = o.instances.length > 0
 	}
 }
 
+/** Path of a linked file, relative to the same base as the path of the document that links it */
+function resolvePath(from, file) {
+	const out = []
+	for (const part of [...from.split('/').slice(0, -1), ...file.replace(/\\/g, '/').split('/')]) {
+		if (part === '..' && out.length && out.at(-1) !== '..') out.pop()
+		else if (part && part !== '.') out.push(part)
+	}
+	return (file.startsWith('/') ? '/' : '') + out.join('/')
+}
+
+/**
+ * Reads the structure of a .FCStd file (a zip with Document.xml, GuiDocument.xml and one BREP file per shape).
+ *
+ * @param {ArrayBuffer|Uint8Array|Blob} buffer the file
+ * @param {object} [options]
+ * @param {typeof DOMParser} [options.DOMParser] XML parser class, for use outside a browser
+ * @param {string} [options.path] where the file is, as understood by resolve
+ * @param {(path: string) => Promise<ArrayBuffer|Uint8Array|Blob|null>} [options.resolve] fetches a file that the
+ *   document links to. The path comes from the document and is not to be trusted: check it before reading.
+ * @return {Promise<{zip: object, label: string, objects: object[], hasGui: boolean, thumbnail: object|null, missing: string[]}>}
+ *   missing: linked files that could not be read
+ */
+export async function parseFcstd(buffer, options = {}) {
+	const DomParser = options.DOMParser || globalThis.DOMParser
+	const model = await readDocument(buffer, DomParser)
+	model.path = options.path || ''
+	const externals = new Map([[model.path, model]])
+	const missing = []
+	const queue = [model]
+	for (let doc = queue.shift(); doc; doc = queue.shift()) {
+		arrange(doc)
+		for (const o of doc.objects) {
+			if (!o.link?.file) continue
+			const path = resolvePath(doc.path, o.link.file)
+			if (externals.has(path) || missing.includes(path)) continue
+			try {
+				const data = options.resolve && await options.resolve(path)
+				if (!data) throw new Error('not available')
+				const other = await readDocument(data, DomParser)
+				other.path = path
+				externals.set(path, other)
+				queue.push(other)
+			} catch {
+				missing.push(path)
+			}
+		}
+	}
+	for (const doc of externals.values()) collectInstances(doc, externals)
+
+	model.missing = missing
+	model.thumbnail = model.zip.file('thumbnails/Thumbnail.png')
+	return model
+}
+
+/** The geometry file of an object: a BREP shape or a mesh */
 export async function readShape(model, obj) {
-	return model.zip.file(obj.shapeFile).async('uint8array')
+	return model.zip.file(obj.shapeFile || obj.meshFile).async('uint8array')
 }
 
 // Objects FreeCAD keeps out of the tree (they live inside an App::Origin)
 const ORIGIN_TYPES = new Set(['App::Origin', 'App::Line', 'App::Plane', 'App::Point'])
 // Drawings and measurements have nothing to show in 3D
-const FLAT_TYPES = /^(TechDraw|Measure|Spreadsheet|Drawing)::/
+const FLAT_TYPES = /^(TechDraw|Measure|Spreadsheet|Drawing)::|^App::Measure/
 
 /**
  * The object hierarchy as FreeCAD's model tree shows it: an object sits under the group (App::Part, Body, Group)

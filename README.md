@@ -1,11 +1,10 @@
 # fcstd-js
 
-Read and render FreeCAD `.FCStd` files in the browser. No FreeCAD, no server: the file is a zip, the shapes in it are OpenCASCADE BREP,
-and a WebAssembly build of OpenCASCADE ([occt-import-js](https://github.com/kovacsv/occt-import-js)) turns them into triangles for three.js.
+Read and render FreeCAD `.FCStd` files in the browser. No FreeCAD needed, no server needed!
 
 This is the library. Apps built on it:
-- `fcstd-viewer-web`: standalone web viewer (static files)
-- `FreeCADViewerNC`: viewer integrated in Nextcloud Files
+- [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web): standalone web viewer (static files)
+- [FreeCADViewerNC](https://github.com/caco3/FreeCADViewerNC): viewer integrated in Nextcloud Files
 
 ## Use
 
@@ -17,6 +16,8 @@ const scene = new FcstdScene(canvas, { wasmUrl, background: '#1b1e26' })
 scene.addEventListener('progress', (e) => console.log(e.detail))   // {done, total, label}
 scene.addEventListener('tree', (e) => drawTree(e.detail))          // [{obj, children}]
 scene.addEventListener('select', (e) => console.log(e.detail))     // object name or null
+scene.addEventListener('problem', (e) => console.log(e.detail))    // {name, label, message}: a shape could not be converted
+scene.addEventListener('missing', (e) => console.log(e.detail))    // {files}: linked documents that could not be read
 await scene.load(await (await fetch(url)).arrayBuffer())
 
 scene.state(name)               // true | false | 'mixed'
@@ -26,25 +27,61 @@ scene.setEdges(false); scene.setWireframe(true)
 scene.dispose()
 ```
 
+Options of `FcstdScene` and `mountViewer` beyond the obvious:
+
+- `resolve(path)`: returns the content of a document that the file links to (`App::Link` into another file), or `null`.
+  Pass where the main file is with `load(buffer, { path })`; linked paths are relative to it. **The path comes from the
+  file and is not to be trusted**: check that it stays where the user is allowed to read.
+- `persistentCache: true`: keeps converted shapes in IndexedDB, so a file opens much faster the next time. The geometry
+  stays in the browser until site data is cleared, so it is off by default (in memory only).
+- `cache`: your own `{ get(key), set(key, value) }` instead.
+
 `parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
 
 ## What it shows
 
-The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree. Left-drag rotates around the point under the cursor (option `rotateAroundCursor`, default on), the wheel zooms towards the cursor.
-PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
+The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested
+like the FreeCAD tree under the document's name. Left-drag rotates around the point under the cursor (option
+`rotateAroundCursor`, default on), the wheel zooms towards the cursor. PartDesign bodies show their tip only. Files saved
+without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
-Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target. Per-face colours are read from FreeCAD 1.0 material lists (`ShapeAppearance`) and older `DiffuseColor` lists. Not yet: sketches and other wires (see the to do list below).
+- Parts (`App::Part`) and assemblies place and hide their content.
+- Sketches, wires and other edges without faces are drawn as lines.
+- Meshes (`Mesh::Feature`), flat shaded; with edges in FreeCAD's "Flat Lines" display mode.
+- Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target, with scale, hidden elements,
+  material overrides, colours of single faces and links into other documents (option `resolve`).
+- Per-face colours are read from FreeCAD 1.0 material lists (`ShapeAppearance`) and older `DiffuseColor` lists.
+
+Not yet: texts and dimensions.
+
+## Development
+
+This library is developed with AI assistance (Claude), reviewed and tested by the author.
+
+```sh
+npm ci
+npm run lint
+npm test                 # parser, scene and widget with the real OpenCASCADE module; the files in demo/
+npm run test:browser     # builds the widget and opens the demo files in headless Chrome (set CHROME if not found)
+```
+
+[demo/](demo/README.md) has real models to test with.
 
 ## To do
 
-- [x] Links: `App::Link`, `App::LinkGroup` and Draft link arrays are drawn by instancing the target's meshes with each placement (tested on arrays; plain `App::Link` and link groups only on a synthetic file so far, please try real ones).
-- [ ] Link details: per-element visibility and colour overrides, `ScaleVector`, links to other documents.
-- [ ] Performance of loading: shapes are converted in parallel by a worker pool (done, Raumgestaltung 11.5 s sequential, 9 s with software GL); next cache tessellations, skip the parse of unused files, compute edges off the main thread.
-- [ ] Performance of rotating and zooming: heavy models are drawn at lower resolution while moving (done); next fewer draw calls (merge static meshes and edges), lower pixel ratio while dragging, frustum and size culling for small parts.
-- [ ] Sketches, wires and other non-solid shapes.
-- [ ] Show the document name as the tree root, like FreeCAD.
-- [ ] Assemblies with links to external documents.
-- [ ] First release: CHANGELOG section and tag, then pin `FCSTD_JS_REF` in the other two repos to it.
+- [x] Links: `App::Link`, `App::LinkGroup` and Draft link arrays, with per-element visibility and material overrides,
+      `ScaleVector` and links to other documents. Placement is checked against FreeCAD 27.1 (see [demo/](demo/README.md)).
+- [x] Colours of single faces on links (`ColoredElements`).
+- [x] Speed of loading: parallel conversion, edges computed in the workers, converted shapes cached, unused files of the
+      zip not read.
+- [x] Speed of rotating and zooming: one draw call per object and material, lower resolution and no tiny objects while a
+      heavy model moves.
+- [x] Sketches, wires and other non-solid shapes.
+- [x] The document name as the tree root, like FreeCAD.
+- [x] Assemblies with links to external documents (the apps still have to pass a `resolve` function; not tested with a real
+      assembly from the Assembly workbench).
+- [x] Meshes (`Mesh::Feature`).
+- [ ] First release: tag it, then pin `FCSTD_JS_REF` in the other two repos to it.
 
 ## Licence
 

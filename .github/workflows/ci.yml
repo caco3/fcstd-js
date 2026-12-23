@@ -22,5 +22,7 @@ jobs:
       - run: npm ci
       - name: ESLint (Nextcloud rules)
         run: npm run lint
-      - name: Tests (parser; demo file tessellated with the real OpenCASCADE module)
+      - name: Tests (parser, scene and widget with the real OpenCASCADE module; demo files)
         run: npm test
+      - name: Browser test (demo files in headless Chrome)
+        run: npm run test:browser

@@ -113,7 +113,7 @@ describe('links', () => {
 		expect(by.Box.placement.p).toEqual([1, 0, 0])
 		expect(by.Array.link.target).toBe('Box')
 		expect(by.Array.link.elements).toEqual([{ p: [0, 0, 0], q: [0, 0, 0, 1], s: [1, 1, 1] }, { p: [10, 0, 0], q: [0, 0, 0, 1], s: [2, 2, 2] }])
-		expect(by.Array.link.leaves).toEqual(['Box'])
+		expect(by.Array.instances.map((i) => i.name)).toEqual(['Box', 'Box'])
 		expect(by.Array.hasShape).toBe(true)
 		expect(by.Link.link.target).toBe('Box')
 		expect(by.Link.link.transform).toBe(true)
@@ -124,8 +124,8 @@ describe('links', () => {
 describe('buildTree leaves out what cannot be shown', () => {
 	it('drops drawings, measurements and the groups left empty', async () => {
 		const zip = new JSZip()
-		const t = [['TechDraw::DrawPage', 'Page'], ['Measure::MeasureLength', 'Len'], ['App::DocumentObjectGroup', 'Measurements'], ['Part::Box', 'Box']]
-		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="4">${t.map(([ty, n]) => `<Object type="${ty}" name="${n}"/>`).join('')}</Objects>
+		const t = [['TechDraw::DrawPage', 'Page'], ['Measure::MeasureLength', 'Len'], ['App::MeasureDistance', 'Dist'], ['App::DocumentObjectGroup', 'Measurements'], ['Part::Box', 'Box']]
+		zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="5">${t.map(([ty, n]) => `<Object type="${ty}" name="${n}"/>`).join('')}</Objects>
 			<ObjectData Count="4"><Object name="Measurements"><Properties>${prop('Group', 'App::PropertyLinkList', '<LinkList count="1"><Link value="Len"/></LinkList>')}</Properties></Object>
 			<Object name="Box"><Properties>${prop('Shape', 'Part::PropertyPartShape', '<Part file="Box.brp"/>')}</Properties></Object></ObjectData></Document>`)
 		zip.file('Box.brp', 'x')

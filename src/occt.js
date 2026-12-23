@@ -36,12 +36,13 @@ class OcctClient {
 	}
 
 	/**
-	 * Tessellates a BREP file.
+	 * Converts a BREP file (see convertBrep).
 	 *
-	 * @param {Uint8Array} data the .brp content (transferred to the worker, do not reuse)
-	 * @return {Promise<{success: boolean, meshes: object[]}>}
+	 * @param {Uint8Array} data the .brp or .bms content (transferred to the worker, do not reuse)
+	 * @param {'brep'|'mesh'} [kind]
+	 * @return {Promise<{success: boolean, meshes: object[], wires: Float32Array}>}
 	 */
-	ReadBrepFile(data) {
+	convert(data, kind = 'brep') {
 		let slot = this.slots.reduce((best, s) => (!best || s.busy < best.busy ? s : best), null)
 		if (!slot || (slot.busy > 0 && this.slots.length < this.size)) {
 			slot = new Slot(this.wasmUrl)
@@ -51,7 +52,7 @@ class OcctClient {
 			const id = ++this.next
 			slot.pending.set(id, { resolve, reject })
 			slot.busy++
-			slot.worker.postMessage({ id, buffer: data, wasmUrl: this.wasmUrl }, [data.buffer])
+			slot.worker.postMessage({ id, buffer: data, kind, wasmUrl: this.wasmUrl }, [data.buffer])
 		})
 	}
 

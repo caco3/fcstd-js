@@ -1,2 +1,5 @@
 node_modules/
 *.log
+# FreeCAD backup files
+*.FCBak
+__pycache__/
