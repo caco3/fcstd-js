@@ -51,8 +51,8 @@ describe('demo files', { timeout: 300000 }, () => {
 		r.scene.dispose()
 	})
 
-	it('Lego Steam Engine (large, nested parts)', async () => {
-		const r = await open('Lego Steam Engine')
+	it('Brick Steam Engine (large, nested parts)', async () => {
+		const r = await open('Brick Steam Engine')
 		check(r)
 		expect(r.drawn.length).toBeGreaterThan(50)
 		// merged: one mesh and one set of edges per object, however many solids it has

@@ -35,7 +35,7 @@ const browser = spawn(chrome, ['--headless=new', '--use-angle=swiftshader', '--e
 // Where FreeCAD looked from in the pictures of demo/ (direction to the camera, measured on the slopes of their edges)
 const VIEWS = {
 	'Kids Play Room': [0.61, -0.69, 0.39],
-	'Lego Steam Engine': [-0.83, -0.42, 0.37],
+	'Brick Steam Engine': [-0.83, -0.42, 0.37],
 	Safe: [0.68, -0.61, 0.4],
 }
 

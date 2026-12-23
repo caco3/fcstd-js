@@ -12,7 +12,7 @@ Saved with FreeCAD 27.1 (development).
 | File | Content |
 | --- | --- |
 | `Kids Play Room.FCStd`<br>5.0 MB | A room with furniture, a loft bed and a play tower with a slide. 30 parts, 22 bodies, 109 sketches, a TechDraw page.<br>Good for checking: placed and nested `App::Part`s, hidden parts, transparency, a mixed object tree.<br><br><img src="Kids%20Play%20Room.png" width="360" alt="Kids Play Room in FreeCAD"> <img src="screenshots/Kids%20Play%20Room.png" width="360" alt="Kids Play Room in fcstd-js"> |
-| `Lego Steam Engine.FCStd`<br>11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components.<br>Good for checking: speed (the heaviest file), nested parts, transparency, hidden bodies, loose edges in imported shapes.<br><br><img src="Lego%20Steam%20Engine.png" width="360" alt="Lego Steam Engine in FreeCAD"> <img src="screenshots/Lego%20Steam%20Engine.png" width="360" alt="Lego Steam Engine in fcstd-js"> |
+| `Brick Steam Engine.FCStd`<br>11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components.<br>Good for checking: speed (the heaviest file), nested parts, transparency, hidden bodies, loose edges in imported shapes.<br><br><img src="Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in FreeCAD"> <img src="screenshots/Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in fcstd-js"> |
 | `Safe.FCStd`<br>1.5 MB | A safe with two combination dials and a drawer.<br>Good for checking: sketches (switch one on), Draft text, extrusions, fusions and cuts.<br><br><img src="Safe.png" width="360" alt="Safe in FreeCAD"> <img src="screenshots/Safe.png" width="360" alt="Safe in fcstd-js"> |
 
 ## Feature files
