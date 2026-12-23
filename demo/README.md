@@ -3,15 +3,17 @@
 FreeCAD models to try the viewer with. The automated tests open all of them: `tests/demo.test.js` (every shape that is
 visible at the start must convert) and `tests/ui/smoke.js` (the same in headless Chrome, with the widget).
 
+Each file is pictured twice from the same camera: by FreeCAD (left) and by fcstd-js (right).
+
 ## Real models
 
-The `.png` next to a model is how FreeCAD itself shows it, to compare the viewer with.
+Saved with FreeCAD 27.1 (development).
 
-| File | Saved with | Size | Content | Good for checking |
-| --- | --- | --- | --- | --- |
-| `Kids Play Room.FCStd` | FreeCAD 27.1 (development) | 5.0 MB | A room with furniture, a loft bed and a play tower with a slide. 30 parts, 22 bodies, 109 sketches, a TechDraw page | Placed and nested `App::Part`s, hidden parts, transparency, a mixed object tree |
-| `Lego Steam Engine.FCStd` | FreeCAD 27.1 (development) | 11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components | Speed (the heaviest file), nested parts, transparency, loose edges in imported shapes |
-| `Safe.FCStd` | FreeCAD 27.1 (development) | 1.5 MB | A safe with two combination dials and a drawer | Sketches (switch one on), Draft text, extrusions, fusions and cuts |
+| File | Content |
+| --- | --- |
+| `Kids Play Room.FCStd`<br>5.0 MB | A room with furniture, a loft bed and a play tower with a slide. 30 parts, 22 bodies, 109 sketches, a TechDraw page.<br>Good for checking: placed and nested `App::Part`s, hidden parts, transparency, a mixed object tree.<br><br><img src="Kids%20Play%20Room.png" width="360" alt="Kids Play Room in FreeCAD"> <img src="screenshots/Kids%20Play%20Room.png" width="360" alt="Kids Play Room in fcstd-js"> |
+| `Lego Steam Engine.FCStd`<br>11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components.<br>Good for checking: speed (the heaviest file), nested parts, transparency, hidden bodies, loose edges in imported shapes.<br><br><img src="Lego%20Steam%20Engine.png" width="360" alt="Lego Steam Engine in FreeCAD"> <img src="screenshots/Lego%20Steam%20Engine.png" width="360" alt="Lego Steam Engine in fcstd-js"> |
+| `Safe.FCStd`<br>1.5 MB | A safe with two combination dials and a drawer.<br>Good for checking: sketches (switch one on), Draft text, extrusions, fusions and cuts.<br><br><img src="Safe.png" width="360" alt="Safe in FreeCAD"> <img src="screenshots/Safe.png" width="360" alt="Safe in fcstd-js"> |
 
 ## Feature files
 
@@ -20,16 +22,21 @@ Written by FreeCAD with [tools/make-freecad-demos.py](../tools/make-freecad-demo
 
 | File | Content |
 | --- | --- |
-| `Links.FCStd` | `App::Link`: plain, turned, scaled, mirrored, recoloured, with and without `LinkTransform`; an array with a hidden and a coloured element; an array of element objects; links to a part and to a hidden part; a link group |
-| `Draft Arrays.FCStd` | A rectangular and a circular Draft link array |
-| `Linked Assembly/Wagon.FCStd` | Links into `parts/Wheel Set.FCStd`, which links on into `library/Axle.FCStd` |
-| `Meshes.FCStd` | Meshes: shaded and with edges, turned, in a placed part, linked |
-| `Link Face Colours.FCStd` | Single faces coloured on a link, on one element of an array and on an object inside a linked part |
+| `Links.FCStd` | `App::Link`: plain, turned, scaled, mirrored, recoloured, with and without `LinkTransform`; an array with a hidden and a coloured element; an array of element objects; links to a part and to a hidden part; a link group<br><br><img src="Links.png" width="360" alt="Links in FreeCAD"> <img src="screenshots/Links.png" width="360" alt="Links in fcstd-js"> |
+| `Draft Arrays.FCStd` | A rectangular and a circular Draft link array<br><br><img src="Draft%20Arrays.png" width="360" alt="Draft Arrays in FreeCAD"> <img src="screenshots/Draft%20Arrays.png" width="360" alt="Draft Arrays in fcstd-js"> |
+| `Linked Assembly/Wagon.FCStd` | Links into `parts/Wheel Set.FCStd`, which links on into `library/Axle.FCStd`<br><br><img src="Wagon.png" width="360" alt="Linked Assembly in FreeCAD"> <img src="screenshots/Wagon.png" width="360" alt="Linked Assembly in fcstd-js"> |
+| `Meshes.FCStd` | Meshes: shaded and with edges, turned, in a placed part, linked<br><br><img src="Meshes.png" width="360" alt="Meshes in FreeCAD"> <img src="screenshots/Meshes.png" width="360" alt="Meshes in fcstd-js"> |
+| `Link Face Colours.FCStd` | Single faces coloured on a link, on one element of an array and on an object inside a linked part<br><br><img src="Link%20Face%20Colours.png" width="360" alt="Link Face Colours in FreeCAD"> <img src="screenshots/Link%20Face%20Colours.png" width="360" alt="Link Face Colours in fcstd-js"> |
 
 `Kids Play Room` has a mesh too: the children's table with its blue chairs.
 
 ## Try them
 
-`npm run test:browser` opens each file and, with `SCREENSHOTS=some/folder`, saves a picture of it. To look around yourself,
-open a file in [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web) (for the linked assembly it needs to pass a
-`resolve` function first).
+`npm run screenshots` renders the pictures of the viewer into `screenshots/` again (needs Chrome) and notes the cameras in
+`screenshots/cameras.json`. FreeCAD then takes its pictures from the same places with
+[tools/make-freecad-screenshots.py](../tools/make-freecad-screenshots.py); the command is at the top of the script. The
+viewing directions are set in [tests/ui/smoke.js](../tests/ui/smoke.js). Lighting, edge lines and the background differ
+between the two programs.
+
+To look around yourself, open a file in [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web) (the linked assembly
+needs a `resolve` function there first).

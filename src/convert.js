@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, EdgesGeometry, Vector3 } from 'three'
 import { parseWires } from './brep.js'
 
 /** Part of the cache key: change it when the result of convertBrep changes. */
-export const CONVERT_VERSION = 1
+export const CONVERT_VERSION = 2
 
 /**
  * @param {object} occt the occt-import-js module

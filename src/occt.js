@@ -2,25 +2,55 @@
 
 let client = null
 
+/** A conversion that takes longer than this is given up: a damaged shape can keep OpenCASCADE busy for ever */
+const TIMEOUT = 120000
+
 class Slot {
-	constructor(wasmUrl) {
-		this.busy = 0
+	constructor(wasmUrl, retire) {
 		this.pending = new Map()
+		this.dead = false
+		this.retire = retire
+		this.timer = 0
 		this.worker = new Worker(new URL('./occt.worker.js', import.meta.url), { type: 'module' })
 		this.wasmUrl = wasmUrl
 		this.worker.onmessage = (ev) => {
 			const p = this.pending.get(ev.data.id)
 			if (!p) return
 			this.pending.delete(ev.data.id)
-			this.busy--
-			if (ev.data.error) p.reject(new Error(ev.data.error))
-			else p.resolve(ev.data.result)
+			if (ev.data.error) {
+				// after a crash inside WebAssembly (out of memory, abort) the module cannot be trusted: no new work
+				this.dead = true
+				p.reject(new Error(ev.data.error))
+			} else p.resolve(ev.data.result)
+			this.watch()
 		}
-		this.worker.onerror = (ev) => {
-			for (const p of this.pending.values()) p.reject(new Error(ev.message || 'OpenCASCADE worker failed'))
-			this.pending.clear()
-			this.busy = 0
-		}
+		this.worker.onerror = (ev) => this.fail(ev.message || 'OpenCASCADE worker failed')
+	}
+
+	get busy() {
+		return this.pending.size
+	}
+
+	/** Restarts the time limit for the job the worker is on, and ends a worker that is used up. */
+	watch() {
+		clearTimeout(this.timer)
+		if (this.pending.size) this.timer = setTimeout(() => this.fail('the conversion took too long'), TIMEOUT)
+		else if (this.dead) this.fail('')
+	}
+
+	fail(message) {
+		clearTimeout(this.timer)
+		this.dead = true
+		this.worker.terminate()
+		for (const p of this.pending.values()) p.reject(new Error(message))
+		this.pending.clear()
+		this.retire(this)
+	}
+
+	post(id, job, message, transfer) {
+		this.pending.set(id, job)
+		if (this.pending.size === 1) this.watch()
+		this.worker.postMessage(message, transfer)
 	}
 }
 
@@ -43,21 +73,22 @@ class OcctClient {
 	 * @return {Promise<{success: boolean, meshes: object[], wires: Float32Array}>}
 	 */
 	convert(data, kind = 'brep') {
-		let slot = this.slots.reduce((best, s) => (!best || s.busy < best.busy ? s : best), null)
-		if (!slot || (slot.busy > 0 && this.slots.length < this.size)) {
-			slot = new Slot(this.wasmUrl)
+		const usable = this.slots.filter((s) => !s.dead)
+		let slot = usable.reduce((best, s) => (!best || s.busy < best.busy ? s : best), null)
+		if (!slot || (slot.busy > 0 && usable.length < this.size)) {
+			slot = new Slot(this.wasmUrl, (gone) => {
+				this.slots = this.slots.filter((s) => s !== gone)
+			})
 			this.slots.push(slot)
 		}
 		return new Promise((resolve, reject) => {
 			const id = ++this.next
-			slot.pending.set(id, { resolve, reject })
-			slot.busy++
-			slot.worker.postMessage({ id, buffer: data, kind, wasmUrl: this.wasmUrl }, [data.buffer])
+			slot.post(id, { resolve, reject }, { id, buffer: data, kind, wasmUrl: this.wasmUrl }, [data.buffer])
 		})
 	}
 
 	terminate() {
-		for (const s of this.slots) s.worker.terminate()
+		for (const s of [...this.slots]) s.fail('terminated')
 		this.slots = []
 	}
 }

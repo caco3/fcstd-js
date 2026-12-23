@@ -35,6 +35,8 @@ Options of `FcstdScene` and `mountViewer` beyond the obvious:
 - `persistentCache: true`: keeps converted shapes in IndexedDB, so a file opens much faster the next time. The geometry
   stays in the browser until site data is cleared, so it is off by default (in memory only).
 - `cache`: your own `{ get(key), set(key, value) }` instead.
+- `limits: { instances, files }`: how many shapes are drawn, counting every copy of a link or array (default 50000),
+  and how many linked documents are asked for (default 100). Objects beyond that are reported as a `problem`.
 
 `parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
 

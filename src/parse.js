@@ -14,7 +14,31 @@ function placementFromXml(pl) {
 	return { p: [n('Px'), n('Py'), n('Pz')], q: [n('Q0'), n('Q1'), n('Q2'), pl.getAttribute('Q3') === null ? 1 : n('Q3')] }
 }
 
+/** Upper bounds, so that a small or damaged file cannot use up memory or time (see the option "limits") */
+export const LIMITS = {
+	/** shapes drawn, counting every copy a link or array makes */
+	instances: 50000,
+	/** linked documents that are asked for */
+	files: 100,
+}
+const MAX_DEPTH = 100
+
+class TooBig extends Error {}
+
+/** Counts the work of expanding links; spend() refuses what would go beyond the bounds. */
+function budget(instances) {
+	let work = instances * 20
+	return {
+		instances,
+		spend(n) {
+			if (!(n <= work)) throw new TooBig()
+			work -= n
+		},
+	}
+}
+
 function readDoubles(bytes, width) {
+	if (bytes.byteLength < 4) return []
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 	const count = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / (8 * width)))
 	return Array.from({ length: count }, (_, i) => Array.from({ length: width }, (_, k) => dv.getFloat64(4 + (i * width + k) * 8, true)))
@@ -22,6 +46,7 @@ function readDoubles(bytes, width) {
 
 /** A material list file (FreeCAD >= 1.0): uint32 count, then per material ambient, diffuse, specular, emissive (uint32 0xRRGGBBAA), shininess, transparency */
 function readMaterials(bytes) {
+	if (bytes.byteLength < 4) return []
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 	const n = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 24))
 	return Array.from({ length: n }, (_, i) => ({ color: colorFromUint(dv.getUint32(4 + i * 24 + 4, true)), transparency: Math.round(dv.getFloat32(4 + i * 24 + 20, true) * 100) || 0 }))
@@ -29,6 +54,7 @@ function readMaterials(bytes) {
 
 /** A colour list file: uint32 count, then uint32 0xRRGGBBAA each */
 function readColors(bytes) {
+	if (bytes.byteLength < 4) return []
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 	const count = Math.min(dv.getUint32(0, true), Math.floor((bytes.byteLength - 4) / 4))
 	return Array.from({ length: count }, (_, i) => colorFromUint(dv.getUint32(4 + i * 4, true)))
@@ -288,7 +314,6 @@ function arrange(model) {
 			o.faceColors = tip.faceColors
 			o.color = tip.color
 		} else if (tip?.color && !o.color) o.color = tip.color
-		if (o.ownShape && (o.visible || (tip && tip.visible))) o.visible = true
 		for (const c of o.group) {
 			const co = objects.get(c)
 			if (co) co.visible = false
@@ -299,16 +324,21 @@ function arrange(model) {
 /** The step of an instance chain that puts something into the coordinates of a container */
 const stepOf = (o) => ({ ...(o.placement || { p: [0, 0, 0], q: [0, 0, 0, 1] }), s: o.link?.scale || [1, 1, 1] })
 // a material for the whole of something replaces the face colours set further in
-const under = (instances, steps, material) => instances.map((i) => ({ ...i, chain: [...steps, ...i.chain], material: material || i.material, faces: material ? null : i.faces }))
+function under(work, instances, steps, material) {
+	work.spend(instances.length)
+	return instances.map((i) => ({ ...i, chain: [...steps, ...i.chain], material: material || i.material, faces: material ? null : i.faces }))
+}
 
 /**
  * The face colours of a link on top of an instance of it.
  *
- * @param {object} instance its path: the names from the link's target (or, in a container, its member) to the shape
+ * @param {object} work the budget
+ * @param {object} instance its path : the names from the link's target (or, in a container, its member) to the shape
  * @param {object} link
  * @param {number} element which array element or member of the container this is
  */
-function painted(instance, link, element) {
+function painted(work, instance, link, element) {
+	work.spend(link.faces.length >> 4)
 	const faces = {}
 	// colours for all elements first, so that those of one element win
 	for (const indexed of [false, true]) {
@@ -329,51 +359,80 @@ function painted(instance, link, element) {
  * What an object draws, in the coordinates of its container (its own placement included): the shapes of itself,
  * of the target of a link, or of the visible objects in a container.
  */
-function geometry(model, o, externals, seen) {
+function geometry(work, model, o, externals, seen) {
 	const key = model.path + '#' + o.name
 	if (seen.has(key)) return []
+	if (seen.size >= MAX_DEPTH) throw new TooBig()
+	work.spend(1)
 	const path = new Set(seen).add(key)
-	const members = () => o.group.map((n) => model.byName.get(n)).filter((c) => c && c.visible)
-		.flatMap((c) => geometry(model, c, externals, path).map((i) => ({ ...i, path: [c.name, ...i.path] })))
+	const members = () => {
+		const out = []
+		for (const c of o.group.map((n) => model.byName.get(n)).filter((c) => c && c.visible)) {
+			const items = geometry(work, model, c, externals, path)
+			work.spend(items.length)
+			for (const i of items) out.push({ ...i, path: [c.name, ...i.path] })
+			if (out.length > work.instances) throw new TooBig()
+		}
+		return out
+	}
 	// a mesh is saved without its placement, a shape with it
 	const own = () => o.ownShape ? [{ doc: model, name: o.name, path: [], chain: o.meshFile && !o.shapeFile && o.placement ? [o.placement] : [], material: null, faces: null }] : []
 	if (o.link) {
 		// link groups, and arrays whose elements are objects
-		if (o.group.length) return under(members(), [stepOf(o)], o.link.material).map((i) => painted(i, { ...o.link, container: true }, o.group.indexOf(i.path[0])))
+		if (o.group.length) return under(work, members(), [stepOf(o)], o.link.material).map((i) => painted(work, i, { ...o.link, container: true }, o.group.indexOf(i.path[0])))
 		const doc = o.link.file ? externals.get(resolvePath(model.path, o.link.file)) : model
 		const target = doc?.byName.get(o.link.target)
 		if (!target) return own()
-		let items = geometry(doc, target, externals, path)
+		let items = geometry(work, doc, target, externals, path)
 		// the target carries its own placement; unless the link takes it over, undo it
-		if (!o.link.transform && target.placement) items = under(items, [{ ...target.placement, inverse: true }])
-		let elements = o.link.elements
-		if (!elements) elements = o.link.count ? Array(o.link.count).fill({}) : [{}]
+		if (!o.link.transform && target.placement) items = under(work, items, [{ ...target.placement, inverse: true }])
+		// check before making the copies
+		const count = o.link.elements?.length || o.link.count || 1
+		if (count * Math.max(items.length, 1) > work.instances) throw new TooBig()
+		const elements = o.link.elements || Array(count).fill({})
 		return elements.flatMap((el, i) => o.link.visibility[i] === false
 			? []
-			: under(items, [stepOf(o), el], o.link.materials[i] || o.link.material).map((x) => painted(x, o.link, i)))
+			: under(work, items, [stepOf(o), el], o.link.materials[i] || o.link.material).map((x) => painted(work, x, o.link, i)))
 	}
 	if (o.ownShape) return own()
-	return o.group.length ? under(members(), o.placement && isGeoContainer(o) ? [stepOf(o)] : []) : []
+	return o.group.length ? under(work, members(), o.placement && isGeoContainer(o) ? [stepOf(o)] : []) : []
 }
 
-function collectInstances(model, externals) {
+/** The instances of one object, placed within the containers it is in. */
+function instancesOf(work, model, o, externals) {
+	let list = geometry(work, model, o, externals, new Set())
+	const seen = new Set()
+	let child = o
+	for (let p = model.byName.get(o.geoParent); p && !seen.has(p.name); p = model.byName.get(p.geoParent)) {
+		if (seen.size >= MAX_DEPTH) throw new TooBig()
+		seen.add(p.name)
+		const name = child.name
+		list = under(work, list, [stepOf(p)], p.link?.material).map((i) => ({ ...i, path: [name, ...i.path] }))
+		if (p.link) list = list.map((i) => painted(work, i, { ...p.link, container: true }, p.group.indexOf(name)))
+		child = p
+	}
+	return list
+}
+
+/** @return {{name: string, label: string, message: string}[]} the objects left out because of the bounds */
+function collectInstances(work, model, externals, total) {
+	const problems = []
 	for (const o of model.objects) {
 		const isContainer = o.group.length > 0 && (o.link || !o.ownShape)
 		if (!isContainer) {
-			let list = geometry(model, o, externals, new Set())
-			const seen = new Set()
-			let child = o
-			for (let p = model.byName.get(o.geoParent); p && !seen.has(p.name); p = model.byName.get(p.geoParent)) {
-				seen.add(p.name)
-				const name = child.name
-				list = under(list, [stepOf(p)], p.link?.material).map((i) => ({ ...i, path: [name, ...i.path] }))
-				if (p.link) list = list.map((i) => painted(i, { ...p.link, container: true }, p.group.indexOf(name)))
-				child = p
+			try {
+				const list = instancesOf(work, model, o, externals)
+				if (total.count + list.length > work.instances) throw new TooBig()
+				total.count += list.length
+				o.instances = list
+			} catch (e) {
+				if (!(e instanceof TooBig)) throw e
+				problems.push({ name: o.name, label: o.label, message: 'too many copies or too deeply nested' })
 			}
-			o.instances = list
 		}
 		o.hasShape = o.instances.length > 0
 	}
+	return problems
 }
 
 /** Path of a linked file, relative to the same base as the path of the document that links it */
@@ -395,8 +454,9 @@ function resolvePath(from, file) {
  * @param {string} [options.path] where the file is, as understood by resolve
  * @param {(path: string) => Promise<ArrayBuffer|Uint8Array|Blob|null>} [options.resolve] fetches a file that the
  *   document links to. The path comes from the document and is not to be trusted: check it before reading.
- * @return {Promise<{zip: object, label: string, objects: object[], hasGui: boolean, thumbnail: object|null, missing: string[]}>}
- *   missing: linked files that could not be read
+ * @param {{instances?: number, files?: number}} [options.limits] overrides of LIMITS
+ * @return {Promise<{zip: object, label: string, objects: object[], hasGui: boolean, thumbnail: object|null, missing: string[], problems: object[]}>}
+ *   missing: linked files that could not be read; problems: objects that are not drawn because of the limits
  */
 export async function parseFcstd(buffer, options = {}) {
 	const DomParser = options.DOMParser || globalThis.DOMParser
@@ -404,6 +464,8 @@ export async function parseFcstd(buffer, options = {}) {
 	model.path = options.path || ''
 	const externals = new Map([[model.path, model]])
 	const missing = []
+	const limits = { ...LIMITS, ...options.limits }
+	let asked = 0
 	const queue = [model]
 	for (let doc = queue.shift(); doc; doc = queue.shift()) {
 		arrange(doc)
@@ -412,7 +474,7 @@ export async function parseFcstd(buffer, options = {}) {
 			const path = resolvePath(doc.path, o.link.file)
 			if (externals.has(path) || missing.includes(path)) continue
 			try {
-				const data = options.resolve && await options.resolve(path)
+				const data = options.resolve && asked++ < limits.files && await options.resolve(path)
 				if (!data) throw new Error('not available')
 				const other = await readDocument(data, DomParser)
 				other.path = path
@@ -423,8 +485,11 @@ export async function parseFcstd(buffer, options = {}) {
 			}
 		}
 	}
-	for (const doc of externals.values()) collectInstances(doc, externals)
+	// the opened document first: it gets the budget before the documents it links to
+	const work = budget(limits.instances)
+	const problems = collectInstances(work, model, externals, { count: 0 })
 
+	model.problems = problems
 	model.missing = missing
 	model.thumbnail = model.zip.file('thumbnails/Thumbnail.png')
 	return model

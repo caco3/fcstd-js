@@ -4,6 +4,17 @@
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
 const STEP = Math.PI / 32
+// Bounds, so that a damaged or hostile file cannot keep a worker busy or use up its memory
+const MAX_DEGREE = 50
+const MAX_SAMPLES = 2000
+const MAX_VALUES = 6e6
+const MAX_VISITS = 1e6
+
+/** A count from the file: an integer from 0 to max, or the file is not to be believed. */
+function size(n, max) {
+	if (!Number.isInteger(n) || n < 0 || n > max) throw new Error('implausible number in the shape')
+	return n
+}
 
 /** a * b for 3x4 row major matrices */
 function mul(a, b) {
@@ -27,21 +38,26 @@ function invert(m) {
 function reader(text) {
 	const tokens = text.split(/\s+/).filter(Boolean)
 	let i = 0
-	return { next: () => Number(tokens[i++]), more: () => i < tokens.length }
+	// there cannot be more of anything than there are tokens
+	return { next: () => Number(tokens[i++]), count: (n) => size(n, tokens.length) }
 }
 
 function locations(text, count) {
 	const r = reader(text)
 	const out = [IDENTITY]
-	for (let n = 0; n < count; n++) {
+	for (let n = r.count(count); n > 0; n--) {
 		if (r.next() === 1) out.push(Array.from({ length: 12 }, r.next))
 		else {
 			// a product of earlier locations with powers, ended by 0
 			let m = IDENTITY
 			for (let idx = r.next(); idx; idx = r.next()) {
 				const power = r.next()
-				const f = power < 0 ? invert(out[idx]) : out[idx]
-				for (let k = 0; k < Math.abs(power); k++) m = mul(f, m)
+				let f = power < 0 ? invert(out[idx]) : out[idx]
+				// by squaring: the power is whatever the file says
+				for (let k = size(Math.abs(power), Number.MAX_SAFE_INTEGER); k > 0; k = Math.floor(k / 2)) {
+					if (k % 2) m = mul(f, m)
+					if (k > 1) f = mul(f, f)
+				}
 			}
 			out.push(m)
 		}
@@ -51,7 +67,10 @@ function locations(text, count) {
 
 const vec = (r) => [r.next(), r.next(), r.next()]
 const combine = (o, ...terms) => terms.reduce((p, [f, v]) => [p[0] + f * v[0], p[1] + f * v[1], p[2] + f * v[2]], o)
-const range = (f, l, n) => Array.from({ length: n + 1 }, (_, i) => f + ((l - f) * i) / n)
+const range = (f, l, n) => {
+	const steps = Math.max(1, Math.min(MAX_SAMPLES, Math.ceil(n) || 1))
+	return Array.from({ length: steps + 1 }, (_, i) => f + ((l - f) * i) / steps)
+}
 
 /** de Boor on homogeneous poles; span is the knot interval that contains u */
 function deBoor(poles, knots, degree, u) {
@@ -71,12 +90,14 @@ function deBoor(poles, knots, degree, u) {
 }
 
 function spline(rational, periodic, degree, nPoles, r, knotList) {
-	const poles = Array.from({ length: nPoles }, () => {
+	size(degree, MAX_DEGREE)
+	const poles = Array.from({ length: r.count(nPoles) }, () => {
 		const p = vec(r)
 		const w = rational ? r.next() : 1
 		return [p[0] * w, p[1] * w, p[2] * w, w]
 	})
 	const { knots, mults } = knotList()
+	for (const m of mults) size(m, degree + 1)
 	let flat = knots.flatMap((k, i) => Array(mults[i]).fill(k))
 	let all = poles
 	const breaks = knots.slice()
@@ -123,13 +144,13 @@ function curve(r) {
 		return (f, l) => range(f, l, type <= 3 ? Math.max(2, Math.ceil(Math.abs(l - f) / STEP)) : 48).map(at)
 	}
 	if (type === 6) {
-		const rational = r.next(), degree = r.next()
+		const rational = r.next(), degree = size(r.next(), MAX_DEGREE)
 		return spline(rational, 0, degree, degree + 1, r, () => ({ knots: [0, 1], mults: [degree + 1, degree + 1] }))
 	}
 	if (type === 7) {
 		const rational = r.next(), periodic = r.next(), degree = r.next(), nPoles = r.next(), nKnots = r.next()
 		return spline(rational, periodic, degree, nPoles, r, () => {
-			const k = Array.from({ length: nKnots }, () => [r.next(), r.next()])
+			const k = Array.from({ length: r.count(nKnots) }, () => [r.next(), r.next()])
 			return { knots: k.map((x) => x[0]), mults: k.map((x) => x[1]) }
 		})
 	}
@@ -180,7 +201,12 @@ export function parseWires(text, options = {}) {
 	let i = 0
 	const refs = () => {
 		const t = []
-		while (i < lines.length && !t.includes('*')) t.push(...lines[i++].split(/\s+/))
+		for (let end = false; i < lines.length && !end;) {
+			for (const token of lines[i++].split(/\s+/)) {
+				t.push(token)
+				end ||= token === '*'
+			}
+		}
 		const out = []
 		for (let k = 0; t[k] !== '*' && k + 1 < t.length; k += 2) out.push([Number(t[k].slice(1)), Number(t[k + 1])])
 		return out
@@ -205,15 +231,17 @@ export function parseWires(text, options = {}) {
 
 	// --- curves ---
 	const r = reader(text.slice(cu.body, poly.start))
-	const curves = Array.from({ length: cu.count }, () => curve(r))
+	const curves = Array.from({ length: r.count(cu.count) }, () => curve(r))
 
 	const out = []
 	const seen = new Set()
+	let visits = 0
 	// a reference counts from the end of the list: +1 is the last shape written
 	const walk = (ref, locIndex, matrix) => {
 		const index = shapes.length - ref
 		const shape = shapes[index]
 		if (!shape || (shape.type === 'Fa' && !options.all)) return
+		if (++visits > MAX_VISITS) throw new Error('the shape is referenced too often')
 		const m = locIndex ? mul(matrix, locs[locIndex]) : matrix
 		if (shape.type === 'Ed') {
 			const rep = shape.rep
@@ -222,6 +250,7 @@ export function parseWires(text, options = {}) {
 			seen.add(key)
 			const em = rep.loc ? mul(m, locs[rep.loc]) : m
 			const pts = curves[rep.curve - 1](rep.first, rep.last).map((p) => [0, 1, 2].map((k) => em[k * 4] * p[0] + em[k * 4 + 1] * p[1] + em[k * 4 + 2] * p[2] + em[k * 4 + 3]))
+			if (out.length + pts.length * 6 > MAX_VALUES) throw new Error('too many wires in the shape')
 			for (let k = 1; k < pts.length; k++) out.push(...pts[k - 1], ...pts[k])
 			return
 		}

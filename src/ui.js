@@ -72,7 +72,7 @@ const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k])
  * Mounts the viewer widget into a container (which needs a size).
  *
  * @param {HTMLElement} container
- * @param {object} [options] background, edges, wireframe, resolve, cache, persistentCache and wasmUrl as for FcstdScene; labels: translated texts (see DEFAULT_LABELS)
+ * @param {object} [options] background, edges, wireframe, resolve, cache, persistentCache, limits and wasmUrl as for FcstdScene; labels: translated texts (see DEFAULT_LABELS)
  * @param {boolean} [options.showTree] show the object tree at start (default: when the container is wider than 700px)
  * @return {{scene: FcstdScene, load: (buffer: ArrayBuffer, options?: {path?: string}) => Promise<void>, refreshTheme: () => void, dispose: () => void}}
  */
@@ -102,8 +102,8 @@ export function mountViewer(container, options = {}) {
 	const bg = () => getComputedStyle(probe).backgroundColor || '#ffffff'
 	let scene
 	try {
-		const { wasmUrl, resolve, cache, persistentCache } = options
-		scene = new FcstdScene(canvas, { wasmUrl, resolve, cache, persistentCache, background: bg(), edges: edges.checked, wireframe: wire.checked })
+		const { wasmUrl, resolve, cache, persistentCache, limits } = options
+		scene = new FcstdScene(canvas, { wasmUrl, resolve, cache, persistentCache, limits, background: bg(), edges: edges.checked, wireframe: wire.checked })
 	} catch (e) {
 		// No WebGL (graphics acceleration switched off, blocklisted GPU, remote desktop): say so instead of showing an empty view
 		console.error('fcstd-js: no WebGL', e)

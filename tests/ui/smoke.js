@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Browser test: builds a page with the widget, opens every file of demo/ twice in headless Chrome (real worker,
 // WebGL, IndexedDB) and checks that something is drawn. Screenshots go to the directory named in SCREENSHOTS.
+// With --pictures it writes the pictures of the models shown in demo/README.md to demo/screenshots instead.
 // Needs Chrome or Chromium; set CHROME to its path if it is not found.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,6 +31,13 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const browser = spawn(chrome, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
 	'--window-size=1200,800', '--remote-debugging-port=0', `--user-data-dir=${join(work, 'profile')}`,
 	...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+
+// Where FreeCAD looked from in the pictures of demo/ (direction to the camera, measured on the slopes of their edges)
+const VIEWS = {
+	'Kids Play Room': [0.61, -0.69, 0.39],
+	'Lego Steam Engine': [-0.83, -0.42, 0.37],
+	Safe: [0.68, -0.61, 0.4],
+}
 
 let failed = false
 try {
@@ -79,12 +87,33 @@ try {
 	}
 
 	const files = readdirSync(join(root, 'demo')).filter((f) => f.endsWith('.FCStd'))
-	for (const name of [...files, 'Linked Assembly/Wagon.FCStd']) {
+	const all = [...files, 'Linked Assembly/Wagon.FCStd']
+	const pictures = process.argv.includes('--pictures')
+	// for tools/make-freecad-screenshots.py, so that FreeCAD looks from the same place
+	const cameras = []
+	for (const name of pictures ? all : []) {
+		const title = basename(name, '.FCStd')
+		// the same size as FreeCAD's picture, where there is one
+		const reference = join(root, 'demo', title + '.png')
+		const png = existsSync(reference) && readFileSync(reference)
+		const [width, height] = png ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [900, 600]
+		await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+		await evaluate(`window.open_(${JSON.stringify(name)})`)
+		const camera = await evaluate(`window.picture_(${JSON.stringify(VIEWS[title] || 'iso')})`)
+		cameras.push({ file: name, picture: title + '.png', width, height, ...camera })
+		const shot = await send('Page.captureScreenshot')
+		mkdirSync(join(root, 'demo/screenshots'), { recursive: true })
+		writeFileSync(join(root, 'demo/screenshots', title + '.png'), Buffer.from(shot.result.data, 'base64'))
+		console.log('pictured', name)
+	}
+	if (pictures) writeFileSync(join(root, 'demo/screenshots/cameras.json'), JSON.stringify(cameras, null, '\t') + '\n')
+	for (const name of pictures ? [] : all) {
 		const first = await evaluate(`window.open_(${JSON.stringify(name)})`)
 		const again = await evaluate(`window.open_(${JSON.stringify(name)})`)
 		console.log(`${name}: ${first.seconds.toFixed(1)} s, again ${again.seconds.toFixed(1)} s, ${first.calls} draw calls, ${first.triangles} triangles, ${first.rows} tree rows`)
-		if (!first.triangles || !first.rows || first.problems.length || again.problems.length) {
-			console.log('FAILED', first.problems)
+		// the second time everything has to come from IndexedDB
+		if (!first.triangles || !first.rows || first.problems.length || again.problems.length || again.conversions) {
+			console.log('FAILED', first.problems, `converted again: ${again.conversions}`)
 			failed = true
 		}
 		if (process.env.SCREENSHOTS) {
@@ -92,6 +121,10 @@ try {
 			const shot = await send('Page.captureScreenshot')
 			writeFileSync(join(process.env.SCREENSHOTS, basename(name, '.FCStd') + '.png'), Buffer.from(shot.result.data, 'base64'))
 		}
+	}
+	if (!pictures && !await evaluate('window.cached_()')) {
+		console.log('FAILED: nothing was kept in IndexedDB')
+		failed = true
 	}
 	if (errors.length) {
 		console.log(errors.join('\n'))

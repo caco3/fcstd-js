@@ -5,7 +5,7 @@ import { buildTree, parseFcstd } from '../src/parse.js'
 
 const prop = (name, type, inner) => `<Property name="${name}" type="${type}">${inner}</Property>`
 
-async function make({ gui = true } = {}) {
+async function make({ gui = true, body } = {}) {
 	const zip = new JSZip()
 	zip.file('Document.xml', `<?xml version="1.0"?><Document><Objects Count="5">
 		<Object type="App::Part" name="Part" /><Object type="Sketcher::SketchObject" name="Sketch" />
@@ -21,6 +21,7 @@ async function make({ gui = true } = {}) {
 	if (gui) {
 		zip.file('GuiDocument.xml', `<?xml version="1.0"?><Document><ViewProviderData Count="2">
 			<ViewProvider name="Box"><Properties>${prop('Visibility', 'App::PropertyBool', '<Bool value="true"/>')}${prop('ShapeColor', 'App::PropertyColor', '<PropertyColor value="4286578943"/>')}${prop('Transparency', 'App::PropertyPercent', '<Integer value="40"/>')}</Properties></ViewProvider>
+			${body === undefined ? '' : `<ViewProvider name="Body"><Properties>${prop('Visibility', 'App::PropertyBool', `<Bool value="${body}"/>`)}</Properties></ViewProvider>`}
 			<ViewProvider name="Pad"><Properties>${prop('Visibility', 'App::PropertyBool', '<Bool value="true"/>')}</Properties></ViewProvider>
 			</ViewProviderData></Document>`)
 	}
@@ -28,6 +29,12 @@ async function make({ gui = true } = {}) {
 }
 
 describe('parseFcstd', () => {
+	it('keeps a hidden body hidden although its tip is visible', async () => {
+		const model = await parseFcstd(await make({ body: false }))
+		expect(model.byName.get('Body').visible).toBe(false)
+		expect(model.byName.get('Pad').visible).toBe(false)
+	})
+
 	it('reads objects, labels, colours and transparency', async () => {
 		const m = await parseFcstd(await make())
 		const box = m.objects.find((o) => o.name === 'Box')

@@ -3,7 +3,7 @@
 // and drives this class (see README).
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { memoryCache, persistentCache } from './cache.js'
+import { contentKey, memoryCache, persistentCache } from './cache.js'
 import { CONVERT_VERSION } from './convert.js'
 import { loadOcct } from './occt.js'
 import { rotateAbout } from './orbit.js'
@@ -120,6 +120,7 @@ export class FcstdScene extends EventTarget {
 	 * @param {boolean} [options.rotateAroundCursor] rotate around the point under the mouse and zoom towards it (default true);
 	 *   false: classic orbit around the view centre
 	 * @param {(path: string) => Promise<ArrayBuffer|null>} [options.resolve] fetches linked files (see parseFcstd)
+	 * @param {{instances?: number, files?: number}} [options.limits] see parseFcstd
 	 * @param {boolean} [options.persistentCache] keep converted shapes in IndexedDB (default false: in memory only)
 	 * @param {{get: (key: string) => Promise<object>, set: (key: string, value: object) => Promise<void>}} [options.cache]
 	 *   own cache for converted shapes, instead of the built-in ones
@@ -219,7 +220,7 @@ export class FcstdScene extends EventTarget {
 	 */
 	async load(buffer, options = {}) {
 		this.clear()
-		const model = await parseFcstd(buffer, { resolve: this.options.resolve, path: options.path })
+		const model = await parseFcstd(buffer, { resolve: this.options.resolve, path: options.path, limits: this.options.limits })
 		if (this._disposed) return model
 		this.model = model
 		this.tree = buildTree(model)
@@ -231,6 +232,7 @@ export class FcstdScene extends EventTarget {
 		}
 		this._applyVisibility()
 		this.dispatchEvent(new CustomEvent('tree', { detail: this.tree }))
+		for (const problem of model.problems) this.dispatchEvent(new CustomEvent('problem', { detail: problem }))
 		if (model.missing.length) this.dispatchEvent(new CustomEvent('missing', { detail: { files: model.missing } }))
 		const occt = await this._occt()
 		const todo = [...this.items.values()].filter((it) => it.group.visible && it.obj.hasShape)
@@ -269,13 +271,15 @@ export class FcstdScene extends EventTarget {
 		if (!this._tess.has(obj)) {
 			this._tess.set(obj, (async () => {
 				const kind = obj.shapeFile ? 'brep' : 'mesh'
+				// hashed as it is in the zip, so that a cached shape is not even decompressed
 				const entry = doc.zip.file(obj.shapeFile || obj.meshFile)._data
-				const key = `${CONVERT_VERSION}-${kind}-${entry.crc32 >>> 0}-${entry.uncompressedSize}`
-				let res = await this._cache.get(key)
+				const packed = entry.compressedContent instanceof Uint8Array
+				const key = await contentKey(`${CONVERT_VERSION}-${kind}-${packed ? entry.compression.magic.charCodeAt(0) : 'raw'}`, packed ? entry.compressedContent : await readShape(doc, obj))
+				let res = key && await this._cache.get(key)
 				if (!res) {
 					res = await occt.convert(await readShape(doc, obj), kind)
 					if (!res?.success) throw new Error('the shape could not be read')
-					this._cache.set(key, res)
+					if (key) this._cache.set(key, res)
 				}
 				return res
 			})())
@@ -422,18 +426,23 @@ export class FcstdScene extends EventTarget {
 	// ---- visibility and selection ----
 
 	/** @return {true|false|'mixed'} state of an object; containers are mixed when only some children are shown */
-	state(name) {
+	state(name, known = new Map()) {
 		const it = this.items.get(name)
 		if (!it) return false
+		if (known.has(name)) return known.get(name)
+		// while it is being worked out: groups can contain each other
+		known.set(name, it.own)
 		// An object with a shape is a leaf (a PartDesign body lists its features as children, but shows the tip)
 		const kids = it.obj.hasShape ? [] : it.obj.group.filter((c) => this.items.has(c))
 		if (!kids.length) return it.own
 		// a hidden part hides what is in it
 		if (!it.own && this._hides(it)) return false
-		const states = kids.map((c) => this.state(c))
-		if (states.every((s) => s === true)) return true
-		if (states.every((s) => s === false)) return false
-		return 'mixed'
+		const states = kids.map((c) => this.state(c, known))
+		let result = 'mixed'
+		if (states.every((s) => s === true)) result = true
+		else if (states.every((s) => s === false)) result = false
+		known.set(name, result)
+		return result
 	}
 
 	/** Whether hiding this object hides the objects in it (parts and link groups do, plain groups do not) */
@@ -459,8 +468,19 @@ export class FcstdScene extends EventTarget {
 	 * nothing or only a part of its content shows or hides all of it. Converts shapes on first use.
 	 */
 	async setVisible(name, visible) {
+		if (!this.items.has(name)) return
+		this._switch(name, visible, new Set())
+		this._applyVisibility()
+		await this._loadShown()
+		this.requestRender()
+		this.dispatchEvent(new CustomEvent('visibility', { detail: name }))
+	}
+
+	/** Sets the objects' own visibility, each once. */
+	_switch(name, visible, done) {
 		const it = this.items.get(name)
-		if (!it) return
+		if (!it || done.has(name)) return
+		done.add(name)
 		const kids = it.obj.hasShape ? [] : it.obj.group.filter((c) => this.items.has(c))
 		const wasHidden = !it.own && this._hides(it)
 		it.own = visible
@@ -473,11 +493,7 @@ export class FcstdScene extends EventTarget {
 			}
 		}
 		const keep = visible && wasHidden && kids.some((c) => this.state(c) !== false)
-		if (!keep && (visible || !this._hides(it))) for (const c of kids) await this.setVisible(c, visible)
-		this._applyVisibility()
-		await this._loadShown()
-		this.requestRender()
-		this.dispatchEvent(new CustomEvent('visibility', { detail: name }))
+		if (!keep && (visible || !this._hides(it))) for (const c of kids) this._switch(c, visible, done)
 	}
 
 	/** Converts what has become visible and is not there yet. */

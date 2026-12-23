@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from 'vitest'
-import { memoryCache, persistentCache } from '../src/cache.js'
+import { IDBFactory } from 'fake-indexeddb'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { contentKey, memoryCache, persistentCache } from '../src/cache.js'
 
 const entry = (bytes) => ({ meshes: [], wires: new Float32Array(bytes / 4) })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('memoryCache', () => {
 	it('drops the entry used longest ago', async () => {
@@ -24,9 +27,32 @@ describe('memoryCache', () => {
 })
 
 describe('persistentCache', () => {
-	it('does nothing where there is no IndexedDB (the browser test covers the rest)', async () => {
+	it('keeps entries for the next visit', async () => {
+		vi.stubGlobal('indexedDB', new IDBFactory())
+		await persistentCache('t').set('a', entry(8))
+		expect((await persistentCache('t').get('a')).wires).toHaveLength(2)
+		expect(await persistentCache('t').get('b')).toBeUndefined()
+	})
+
+	it('empties itself when it is full', async () => {
+		vi.stubGlobal('indexedDB', new IDBFactory())
+		const c = persistentCache('t', 2)
+		for (const key of ['a', 'b', 'c']) await c.set(key, entry(4))
+		expect(await c.get('a')).toBeUndefined()
+		expect(await c.get('c')).toBeDefined()
+	})
+
+	it('does nothing where there is no IndexedDB', async () => {
+		vi.stubGlobal('indexedDB', undefined)
 		const c = persistentCache()
 		await c.set('a', entry(4))
 		expect(await c.get('a')).toBeUndefined()
+	})
+})
+
+describe('contentKey', () => {
+	it('gives no key without crypto.subtle (plain http)', async () => {
+		vi.stubGlobal('crypto', {})
+		expect(await contentKey('1', new Uint8Array(1))).toBeNull()
 	})
 })

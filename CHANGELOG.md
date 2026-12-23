@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.1 – 2026-12-23
+
+### Security
+
+- A small file could freeze the viewer or fill its memory through nested link arrays, huge element counts or absurd
+  numbers in a shape. Copies, nesting depth, linked files and the wire reader now have limits (option `limits`), and a
+  conversion that hangs is given up after two minutes.
+- A file could make the shape cache give its geometry for that of another file by claiming the other's CRC32. Shapes are
+  now identified by a SHA-256 of their content; without `crypto.subtle` (plain http) nothing is cached between loads.
+
+### Fixed
+
+- A hidden PartDesign body stays hidden, also when its tip feature is visible (as in FreeCAD).
+- A damaged placement or colour list stopped the whole file from loading.
+- Groups that contain each other recursed without end.
+
+### Added
+
+- `tools/make-freecad-screenshots.py`: pictures of the demo files by FreeCAD, from the same camera as the library's.
+- `npm run screenshots`, and pictures of the viewer next to FreeCAD's in `demo/README.md`.
+
 ## 0.1.0 – 2026-12-23
 
 ### Added
