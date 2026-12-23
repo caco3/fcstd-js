@@ -33,7 +33,18 @@ scene.dispose()
 The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested like the FreeCAD tree. Left-drag rotates around the point under the cursor (option `rotateAroundCursor`, default on), the wheel zooms towards the cursor.
 PartDesign bodies show their tip only. Files saved without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
-Not yet: `App::Link`, per-face colours, sketches and other wires.
+Not yet: links (`App::Link`, link arrays), per-face colours, sketches and other wires (see the to do list below).
+
+## To do
+
+- [ ] Links: `App::Link`, `App::LinkGroup` and Draft link arrays (`Part::FeaturePython` with `LinkExtensionPython`: `Base`, `PlacementList`, `ScaleList` files). Instance the linked meshes with each placement.
+- [ ] Performance of loading: shapes are converted in parallel by a worker pool (done, Raumgestaltung 11.5 s sequential, 9 s with software GL); next cache tessellations, skip the parse of unused files, compute edges off the main thread.
+- [ ] Performance of rotating and zooming: heavy models are drawn at lower resolution while moving (done); next fewer draw calls (merge static meshes and edges), lower pixel ratio while dragging, frustum and size culling for small parts.
+- [ ] Per-face colours (`DiffuseColor`).
+- [ ] Sketches, wires and other non-solid shapes.
+- [ ] Show the document name as the tree root, like FreeCAD.
+- [ ] Assemblies with links to external documents.
+- [ ] First release: CHANGELOG section and tag, then pin `FCSTD_JS_REF` in the other two repos to it.
 
 ## Licence
 

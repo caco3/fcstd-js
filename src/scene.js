@@ -49,7 +49,11 @@ export class FcstdScene extends EventTarget {
 		this.camera.up.set(0, 0, 1)
 		this.camera.position.set(200, -200, 150)
 		this.controls = new OrbitControls(this.camera, canvas)
-		this.controls.addEventListener('change', () => this.requestRender())
+		this.controls.addEventListener('change', () => {
+			this._moving()
+			this.requestRender()
+		})
+		this._triangles = 0
 		// The left button turns the view around the point under the mouse: done here (orbit.js), OrbitControls keeps pan and zoom.
 		this._cursorRotate = options.rotateAroundCursor !== false
 		if (this._cursorRotate) {
@@ -84,6 +88,7 @@ export class FcstdScene extends EventTarget {
 			const r = this._rot
 			if (!r || e.pointerId !== r.id || this._pointers.size !== 1) return
 			const h = canvas.clientHeight || 1
+			this._moving()
 			rotateAbout(this.camera, this.controls.target, r.pivot, (-2 * Math.PI * (e.clientX - r.x)) / h, (2 * Math.PI * (e.clientY - r.y)) / h)
 			r.x = e.clientX
 			r.y = e.clientY
@@ -132,14 +137,26 @@ export class FcstdScene extends EventTarget {
 		const occt = await this._occt()
 		const todo = [...this.items.values()].filter((it) => it.own && it.obj.hasShape)
 		let done = 0
-		for (const it of todo) {
-			this.dispatchEvent(new CustomEvent('progress', { detail: { done: done++, total: todo.length, label: it.obj.label } }))
-			await new Promise((r) => setTimeout(r)) // let the browser paint
-			if (this._disposed) return model
-			await this._ensureMesh(it, occt)
-			if (done === 1) this.fit() // show the first part in view while the rest loads
+		const total = todo.length
+		const queue = [...todo]
+		let fitted = false
+		// the workers convert several shapes at once; each result is shown as soon as it is there
+		const run = async () => {
+			for (let it = queue.shift(); it; it = queue.shift()) {
+				if (this._disposed) return
+				this.dispatchEvent(new CustomEvent('progress', { detail: { done, total, label: it.obj.label } }))
+				await this._ensureMesh(it, occt)
+				done++
+				if (!fitted && !it.empty) {
+					fitted = true
+					this.fit() // show the first part in view while the rest loads
+				}
+				await new Promise((r) => setTimeout(r)) // let the browser paint
+			}
 		}
-		this.dispatchEvent(new CustomEvent('progress', { detail: { done: todo.length, total: todo.length, label: '' } }))
+		await Promise.all(Array.from({ length: Math.min(occt.size || 1, total) }, run))
+		if (this._disposed) return model
+		this.dispatchEvent(new CustomEvent('progress', { detail: { done: total, total, label: '' } }))
 		this.fit()
 		return model
 	}
@@ -170,6 +187,7 @@ export class FcstdScene extends EventTarget {
 			g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3))
 			if (m.attributes.normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3))
 			g.setIndex(m.index.array)
+			this._triangles += m.index.array.length / 3
 			if (!m.attributes.normal) g.computeVertexNormals()
 			const mat = new THREE.MeshStandardMaterial({
 				color: colour, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide,
@@ -208,6 +226,7 @@ export class FcstdScene extends EventTarget {
 		this.model = null
 		this.tree = []
 		this.selected = null
+		this._triangles = 0
 		this.requestRender()
 	}
 
@@ -393,6 +412,23 @@ export class FcstdScene extends EventTarget {
 		this.requestRender()
 	}
 
+	/** A heavy model is drawn at lower resolution while the camera moves, and sharp again when it stops. */
+	_moving() {
+		if (this._triangles < 100000 || this._disposed) return
+		const dpr = window.devicePixelRatio || 1
+		if (!this._low) {
+			this._low = true
+			this.renderer.setPixelRatio(Math.max(0.5, dpr * 0.6))
+			this.resize()
+		}
+		clearTimeout(this._lowTimer)
+		this._lowTimer = setTimeout(() => {
+			this._low = false
+			this.renderer.setPixelRatio(dpr)
+			this.resize()
+		}, 200)
+	}
+
 	requestRender() {
 		if (this._raf || this._disposed) return
 		this._raf = requestAnimationFrame(() => {
@@ -406,6 +442,7 @@ export class FcstdScene extends EventTarget {
 	/** Frees everything. The scene cannot be used afterwards. */
 	dispose() {
 		this._disposed = true
+		clearTimeout(this._lowTimer)
 		cancelAnimationFrame(this._raf)
 		this._resizeObserver.disconnect()
 		this.canvas.removeEventListener('pointerdown', this._onDown)
