@@ -15,6 +15,16 @@ Saved with FreeCAD 27.1 (development).
 | `Brick Steam Engine.FCStd`<br>11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components.<br>Good for checking: speed (the heaviest file), nested parts, transparency, hidden bodies, loose edges in imported shapes.<br><br><img src="Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in FreeCAD"> <img src="screenshots/Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in fcstd-js"> |
 | `Safe.FCStd`<br>1.5 MB | A safe with two combination dials and a drawer.<br>Good for checking: sketches (switch one on), Draft text, extrusions, fusions and cuts.<br><br><img src="Safe.png" width="360" alt="Safe in FreeCAD"> <img src="screenshots/Safe.png" width="360" alt="Safe in fcstd-js"> |
 
+## Models from FreeCAD-library
+
+Third party models from [FreeCAD-library](https://github.com/FreeCAD/FreeCAD-library).
+
+| File | Content |
+| --- | --- |
+| `Digital_caliper.FCStd`<br>6.9 MB | A digital caliper with its electronics: PartDesign bodies, link arrays and image planes. The viewer does not draw image planes yet, so the scale and the circuit board artwork are missing.<br><br>© [hasecilu](https://github.com/hasecilu), [source](https://github.com/FreeCAD/FreeCAD-library/blob/abe9eaf5243196137c68b25dda740b30dae6a423/Industrial%20Design/Hand%20tools/Measuring%20tools/Digital_caliper/Digital_caliper.FCStd). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).<br><br><img src="Digital_caliper.png" width="360" alt="Digital caliper in FreeCAD"> <img src="screenshots/Digital_caliper.png" width="360" alt="Digital caliper in fcstd-js"> |
+| `EmergencyButton_LAY37.FCStd`<br>9.7 MB | An emergency stop button (LAY37), saved by FreeCAD 0.16: an old file format.<br><br>© AngelLM, [source](https://github.com/FreeCAD/FreeCAD-library/blob/abe9eaf5243196137c68b25dda740b30dae6a423/Electrical%20Parts/Electrical%20Switches/EmergencyButton_LAY37.fcstd). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).<br><br><img src="EmergencyButton_LAY37.png" width="360" alt="Emergency button in FreeCAD"> <img src="screenshots/EmergencyButton_LAY37.png" width="360" alt="Emergency button in fcstd-js"> |
+| `R4 Robot Control Board.FCStd`<br>2.7 MB | A robotics control board, generated from a KiCad PCB: many small parts.<br><br>© Charles Fox, [source](https://github.com/FreeCAD/FreeCAD-library/blob/abe9eaf5243196137c68b25dda740b30dae6a423/Robots/R4%20Robot%20Control%20Board/R4%20Robot%20Control%20Board.FCStd). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). From: Waltham, Perrett, Soni and Fox (2025), "R4: rapid reproducible robotics research open hardware control system", Journal of Open Hardware 9, [doi:10.5206/joh.v9i1.22878](https://doi.org/10.5206/joh.v9i1.22878).<br><br><img src="R4%20Robot%20Control%20Board.png" width="360" alt="R4 robot control board in FreeCAD"> <img src="screenshots/R4%20Robot%20Control%20Board.png" width="360" alt="R4 robot control board in fcstd-js"> |
+
 ## Feature files
 
 Written by FreeCAD with [tools/make-freecad-demos.py](../tools/make-freecad-demos.py) (run it again after changing it).

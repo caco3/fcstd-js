@@ -1,5 +1,39 @@
 [
 	{
+		"file": "Brick Steam Engine.FCStd",
+		"picture": "Brick Steam Engine.png",
+		"width": 1008,
+		"height": 732,
+		"position": [
+			-147.56644148232093,
+			-31.333438168240512,
+			86.5925401425574
+		],
+		"target": [
+			19.994461059570312,
+			53.45641613006591,
+			11.896716117858887
+		],
+		"fov": 40
+	},
+	{
+		"file": "Digital_caliper.FCStd",
+		"picture": "Digital_caliper.png",
+		"width": 900,
+		"height": 600,
+		"position": [
+			284.1357983551984,
+			-220.8857953749661,
+			162.91863624275246
+		],
+		"target": [
+			68.30000305175781,
+			-5.050000071525575,
+			-9.750000000000002
+		],
+		"fov": 40
+	},
+	{
 		"file": "Draft Arrays.FCStd",
 		"picture": "Draft Arrays.png",
 		"width": 900,
@@ -17,6 +51,23 @@
 		"fov": 40
 	},
 	{
+		"file": "EmergencyButton_LAY37.FCStd",
+		"picture": "EmergencyButton_LAY37.png",
+		"width": 900,
+		"height": 600,
+		"position": [
+			108.86078177165581,
+			-108.84484492015433,
+			125.33862541732466
+		],
+		"target": [
+			0,
+			0.015936851501464844,
+			38.25
+		],
+		"fov": 40
+	},
+	{
 		"file": "Kids Play Room.FCStd",
 		"picture": "Kids Play Room.png",
 		"width": 1181,
@@ -30,23 +81,6 @@
 			-2145.999999999999,
 			-3744.9999999999995,
 			1069.5
-		],
-		"fov": 40
-	},
-	{
-		"file": "Brick Steam Engine.FCStd",
-		"picture": "Brick Steam Engine.png",
-		"width": 1008,
-		"height": 732,
-		"position": [
-			-147.56644148232093,
-			-31.333438168240512,
-			86.5925401425574
-		],
-		"target": [
-			19.994461059570312,
-			53.45641613006591,
-			11.896716117858887
 		],
 		"fov": 40
 	},
@@ -98,6 +132,23 @@
 			50.00000047683715,
 			38.23205184936523,
 			0
+		],
+		"fov": 40
+	},
+	{
+		"file": "R4 Robot Control Board.FCStd",
+		"picture": "R4 Robot Control Board.png",
+		"width": 900,
+		"height": 600,
+		"position": [
+			314.3540480704808,
+			-281.0976431937718,
+			157.58751559032623
+		],
+		"target": [
+			126.03840351104738,
+			-92.78199863433838,
+			6.934999942779541
 		],
 		"fov": 40
 	},

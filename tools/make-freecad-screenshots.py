@@ -19,6 +19,7 @@ import traceback
 
 import FreeCAD as App
 import FreeCADGui as Gui
+from pivy import coin  # noqa: F401 - without it view.getCameraNode() fails
 
 DEMO = os.path.abspath(os.path.join(os.getcwd(), 'demo'))
 

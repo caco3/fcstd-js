@@ -60,7 +60,7 @@ without GUI (no `GuiDocument.xml`) show objects that no other object uses as inp
   material overrides, colours of single faces and links into other documents (option `resolve`).
 - Per-face colours are read from FreeCAD 1.0 material lists (`ShapeAppearance`) and older `DiffuseColor` lists.
 
-Not yet: texts and dimensions.
+Not yet: texts, dimensions and image planes.
 
 ## Development
 
@@ -76,11 +76,9 @@ npm run test:browser     # builds the widget and opens the demo files in headles
 ## To do
 
 - [ ] Limit the unpacked size of a file: a small file that unpacks to gigabytes can freeze or crash the tab.
-- [ ] Texts and dimensions.
+- [ ] Texts, dimensions and image planes (`Image::ImagePlane`).
 - [ ] Faster first load of large files.
 - [ ] Test with a real assembly from the Assembly workbench.
-- [ ] fcstd-viewer-web: pin `FCSTD_JS_REF` to `v0.1.2` or newer, and pass a `resolve` function so that linked documents
-      show.
 
 Done:
 
@@ -95,8 +93,9 @@ Done:
 - [x] Meshes (`Mesh::Feature`).
 - [x] The document name as the tree root, like FreeCAD.
 - [x] Limits for hostile files: link and array counts, nesting depth, linked documents, conversion time.
-- [x] FreeCADViewerNC uses `v0.1.2` and passes a `resolve` function.
+- [x] FreeCADViewerNC and fcstd-viewer-web use `v0.1.2` and pass a `resolve` function.
 
 ## Licence
 
-AGPL-3.0-or-later. Bundles/depends on three.js (MIT), JSZip (MIT or GPL-3.0), occt-import-js (LGPL-2.1, built from OpenCASCADE, LGPL-2.1 with exception).
+AGPL-3.0-or-later, except the third party models in [demo/](demo/README.md#models-from-freecad-library) and the pictures of
+them, which keep their authors' licences. Bundles/depends on three.js (MIT), JSZip (MIT or GPL-3.0), occt-import-js (LGPL-2.1, built from OpenCASCADE, LGPL-2.1 with exception).

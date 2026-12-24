@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Demo files from FreeCAD-library (digital caliper, emergency button, robot control board), see `demo/README.md`.
+
+### Fixed
+
+- `tools/make-freecad-screenshots.py` no longer depends on the first file loading FreeCAD's `pivy`.
+
 ## 0.1.2 – 2026-12-24
 
 ### Fixed

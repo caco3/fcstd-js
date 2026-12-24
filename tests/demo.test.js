@@ -60,6 +60,28 @@ describe('demo files', { timeout: 300000 }, () => {
 		expect(r.count((o) => o.userData.isEdges)).toBeLessThanOrEqual(r.drawn.length)
 		r.scene.dispose()
 	})
+
+	// from FreeCAD-library, see demo/README.md
+	it('Digital_caliper (PartDesign bodies and link arrays)', async () => {
+		const r = await open('Digital_caliper')
+		check(r)
+		expect(r.drawn.length).toBeGreaterThan(20)
+		r.scene.dispose()
+	})
+
+	it('EmergencyButton_LAY37 (saved by FreeCAD 0.16)', async () => {
+		const r = await open('EmergencyButton_LAY37')
+		check(r)
+		expect(r.drawn.length).toBeGreaterThan(0)
+		r.scene.dispose()
+	})
+
+	it('R4 Robot Control Board (many parts)', async () => {
+		const r = await open('R4 Robot Control Board')
+		check(r)
+		expect(r.drawn.length).toBeGreaterThan(0)
+		r.scene.dispose()
+	})
 })
 
 /** What is shown of an object and of everything in it */
