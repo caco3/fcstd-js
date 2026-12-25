@@ -2,6 +2,7 @@
 // What FcstdScene needs outside a browser. The test file mocks WebGLRenderer and the worker pool with these.
 import { createRequire } from 'node:module'
 import { convertBrep, convertMesh, convertStep, convertStl } from '../../src/convert.js'
+import { convert3mf } from '../../src/threemf.js'
 
 export class FakeRenderer {
 	setPixelRatio() {}
@@ -17,10 +18,11 @@ export const conversions = { count: 0 }
 export function loadOcct() {
 	return {
 		size: 2,
-		async convert(data, kind) {
+		async convert(data, kind, limits) {
 			conversions.count++
 			if (kind === 'mesh') return convertMesh(data)
 			if (kind === 'stl') return convertStl(data)
+			if (kind === '3mf') return convert3mf(data, limits)
 			occt ??= createRequire(process.cwd() + '/package.json')('occt-import-js')()
 			return kind === 'step' ? convertStep(await occt, data) : convertBrep(await occt, data)
 		},

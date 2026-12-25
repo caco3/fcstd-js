@@ -214,7 +214,7 @@ export class FcstdScene extends EventTarget {
 	// ---- loading ----
 
 	/**
-	 * Loads a file (FCStd, STEP or STL): parses it and tessellates the objects that are visible by default
+	 * Loads a file (FCStd, STEP, STL or 3MF): parses it and tessellates the objects that are visible by default
 	 * (the others when they are switched on). Dispatches "progress" ({done, total, label}) and, for an object whose shape cannot be converted, "problem" ({name, label, message}).
 	 *
 	 * Calling it again (or clear()) before it is done abandons the earlier load: that one still resolves, but adds nothing more.
@@ -222,7 +222,7 @@ export class FcstdScene extends EventTarget {
 	 * @param {ArrayBuffer|Uint8Array|Blob} buffer
 	 * @param {object} [options]
 	 * @param {string} [options.path] where the file is, for links to other files (see parseFcstd); its name tells a
-	 *   STL or STEP file whose content does not
+	 *   STL, STEP or 3MF file whose content does not
 	 */
 	async load(buffer, options = {}) {
 		this.clear()
@@ -288,7 +288,7 @@ export class FcstdScene extends EventTarget {
 			this.dispatchEvent(new CustomEvent('progress', { detail: { done: 0, total: 1, label } }))
 			const occt = await this._occt()
 			// a copy: the worker takes over what it is given
-			result = await occt.convert(data.slice(), format)
+			result = await occt.convert(data.slice(), format, limits)
 			if (!result.success) throw new Error(`the ${format.toUpperCase()} file could not be read`)
 			if (key) this._cache.set(key, result)
 		}

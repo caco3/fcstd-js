@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// STEP and STL files: what was converted from them, in the form of a parsed FCStd document.
+// STEP, STL and 3MF files: what was converted from them, in the form of a parsed FCStd document.
 
 /** Deeper structures are cut off */
 const MAX_DEPTH = 100
@@ -9,10 +9,14 @@ const MAX_DEPTH = 100
  *
  * @param {Uint8Array} data
  * @param {string} [path]
- * @return {'fcstd'|'step'|'stl'}
+ * @return {'fcstd'|'step'|'stl'|'3mf'}
  */
 export function formatOf(data, path = '') {
-	if (data[0] === 0x50 && data[1] === 0x4b) return 'fcstd' // a zip
+	if (data[0] === 0x50 && data[1] === 0x4b) {
+		// two kinds of zip: a 3MF file names its model in the list of contents at the end
+		if (/\.3mf$/i.test(path)) return '3mf'
+		return !/\.fcstd$/i.test(path) && new TextDecoder().decode(data.subarray(-65536)).includes('3D/3dmodel.model') ? '3mf' : 'fcstd'
+	}
 	const head = new TextDecoder().decode(data.subarray(0, 64)).trimStart()
 	if (head.startsWith('ISO-10303-21')) return 'step'
 	const binaryStl = data.byteLength >= 84
@@ -28,7 +32,7 @@ export function formatOf(data, path = '') {
  * @return {object} like the result of parseFcstd; each object with a shape carries it as "shape"
  */
 export function solidModel(result, path, limit) {
-	const label = path.split('/').pop().replace(/\.(step|stp|stl)$/i, '')
+	const label = path.split('/').pop().replace(/\.(step|stp|stl|3mf)$/i, '')
 	const model = { label, path, objects: [], byName: new Map(), missing: [], problems: [], hasGui: false, thumbnail: null }
 	let shapes = 0
 	const add = (name, extra) => {

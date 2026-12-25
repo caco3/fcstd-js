@@ -4,15 +4,17 @@
 // (Nextcloud) then needs no 'unsafe-eval' for its pages.
 import occtimportjs from 'occt-import-js'
 import { convertBrep, convertMesh, convertStep, convertStl, transferables } from './convert.js'
+import { convert3mf } from './threemf.js'
 
 let occt = null
 
 self.onmessage = async (ev) => {
-	const { id, buffer, wasmUrl, kind } = ev.data
+	const { id, buffer, wasmUrl, kind, limits } = ev.data
 	try {
 		let result
 		if (kind === 'mesh') result = convertMesh(buffer)
 		else if (kind === 'stl') result = convertStl(buffer)
+		else if (kind === '3mf') result = await convert3mf(buffer, limits)
 		else {
 			occt ??= await occtimportjs(wasmUrl ? { locateFile: () => wasmUrl } : {})
 			result = kind === 'step' ? convertStep(occt, buffer) : convertBrep(occt, buffer)

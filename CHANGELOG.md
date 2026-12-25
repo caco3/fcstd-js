@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 – 2026-12-25
+
+### Added
+
+- 3MF files are shown, with their parts, names and colours.
+
 ## 0.3.1 – 2026-12-25
 
 ### Added

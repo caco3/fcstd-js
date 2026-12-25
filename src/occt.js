@@ -72,10 +72,11 @@ class OcctClient {
 	 * Converts a BREP file (see convertBrep).
 	 *
 	 * @param {Uint8Array} data the .brp or .bms content (transferred to the worker, do not reuse)
-	 * @param {'brep'|'mesh'|'step'|'stl'} [kind] brep and mesh: one shape out of an FCStd file; step and stl: a whole file
+	 * @param {'brep'|'mesh'|'step'|'stl'|'3mf'} [kind] brep and mesh: one shape out of an FCStd file; step, stl and 3mf: a whole file
+	 * @param {object} [limits] for 3mf: see convert3mf
 	 * @return {Promise<{success: boolean, meshes: object[], wires: Float32Array}>}
 	 */
-	convert(data, kind = 'brep') {
+	convert(data, kind = 'brep', limits = undefined) {
 		const usable = this.slots.filter((s) => !s.dead)
 		let slot = usable.reduce((best, s) => (!best || s.busy < best.busy ? s : best), null)
 		if (!slot || (slot.busy > 0 && usable.length < this.size)) {
@@ -86,7 +87,7 @@ class OcctClient {
 		}
 		return new Promise((resolve, reject) => {
 			const id = ++this.next
-			slot.post(id, { resolve, reject }, { id, buffer: data, kind, wasmUrl: this.wasmUrl }, [data.buffer])
+			slot.post(id, { resolve, reject }, { id, buffer: data, kind, limits, wasmUrl: this.wasmUrl }, [data.buffer])
 		})
 	}
 

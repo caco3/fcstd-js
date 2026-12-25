@@ -1,6 +1,6 @@
 # fcstd-js
 
-Read and render FreeCAD `.FCStd`, STEP and STL files in the browser. No FreeCAD needed, no server needed!
+Read and render FreeCAD `.FCStd`, STEP, STL and 3MF files in the browser. No FreeCAD needed, no server needed!
 
 This is the library. Apps built on it:
 - [CAD Viewer 3D (web)](https://github.com/caco3/CADViewer3D-web): standalone web viewer (static files)
@@ -47,14 +47,16 @@ Options of `FcstdScene` and `mountViewer` beyond the obvious:
 
 `parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
 
-## STEP and STL
+## STEP, STL and 3MF
 
-`load()` also takes STEP (`.step`, `.stp`) and STL files. The kind is told by the content; give `load(buffer, { path })`
+`load()` also takes STEP (`.step`, `.stp`), STL and 3MF files. The kind is told by the content; give `load(buffer, { path })`
 so that the name can decide where it does not.
 
 - STEP: the assembly structure, names and colours of the file. It is converted in one piece, so a large file takes a
   while before anything shows; a conversion is given up after ten minutes.
 - STL (binary or text): one mesh without colour or units.
+- 3MF: the objects of the build list in their places, with names, units, base materials and colour groups. Textures,
+  the other extensions and the slicers' own filament colours and painting are not read.
 
 ## What it shows
 
