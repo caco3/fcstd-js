@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `npm run test:library`: opens a fixed sample of 120 files of FreeCAD-library, and compares ten picked ones with what
+  FreeCAD shows. It runs in CI as its own job; `tests/README.md` describes all tests.
+
 ## 0.2.0 – 2026-12-25
 
 ### Added

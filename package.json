@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "screenshots": "node tests/ui/smoke.js --pictures",
     "test": "vitest run",
-    "test:browser": "node tests/ui/smoke.js"
+    "test:browser": "node tests/ui/smoke.js",
+    "test:library": "vitest run --config vitest.library.config.js"
   },
   "dependencies": {
     "jszip": "^3.10.1",

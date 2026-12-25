@@ -3,3 +3,5 @@ node_modules/
 # FreeCAD backup files
 *.FCBak
 __pycache__/
+# files downloaded for npm run test:library
+.cache/
