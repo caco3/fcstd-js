@@ -19,7 +19,7 @@ const DEFAULT_LABELS = {
 	view: 'View', iso: 'Isometric', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right',
 	fit: 'Fit', edges: 'Edges', wireframe: 'Wireframe', objects: 'Objects',
 	preparing: 'Preparing {label} ({done}/{total})', convertFailed: 'Could not convert {label}: {message}',
-	missing: 'Linked files not available: {files}', document: 'Document',
+	missing: 'Linked files not available: {files}', document: 'Document', transparent: 'Transparent',
 	noWebgl: 'WebGL is not available in this browser, so the 3D view cannot be shown. In Chrome, switch on "Use graphics acceleration when available" in the system settings and check chrome://gpu.', failed: 'This file cannot be shown: {message}',
 }
 
@@ -35,6 +35,7 @@ const CSS = `
 .fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--_accent); }
 .fcstd-ui button.active { background: var(--_accent); color: var(--_accent-text); border-color: var(--_accent); }
 .fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--_accent); }
+.fcstd-ui input[type=checkbox].fcstd-see { appearance: none; width: 13px; height: 13px; border: 1px solid var(--_accent); border-radius: 2px; background: linear-gradient(135deg, var(--_accent) 50%, transparent 50%); }
 .fcstd-ui .fcstd-tree { position: absolute; top: 56px; right: 8px; bottom: 8px; width: min(320px, 70%); overflow: auto; padding: 6px; z-index: 1; }
 .fcstd-ui .fcstd-tree[hidden] { display: none; }
 .fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }
@@ -130,20 +131,39 @@ export function mountViewer(container, options = {}) {
 		note.textContent = text || ''
 		note.classList.toggle('error', !!error)
 	}
+	// a box has four states: shown, see-through, hidden, and mixed where the objects in it differ
+	const combined = (values) => values.every((v) => v === true) || (values.every((v) => v === false) ? false : 'mixed')
+	const lookOf = (names) => {
+		const shown = combined(names.map((n) => scene.state(n)))
+		if (shown !== true) return shown === false ? 'off' : 'mixed'
+		const see = combined(names.map((n) => scene.transparency(n)).filter((v) => v !== null))
+		// nothing that could be see-through: no surfaces at all
+		if (names.every((n) => scene.transparency(n) === null)) return 'on'
+		return see === false ? 'on' : see === true ? 'see' : 'mixed'
+	}
+	const paint = ({ cb, row }, look) => {
+		cb.checked = look === 'on' || look === 'see'
+		cb.indeterminate = look === 'mixed'
+		cb.classList.toggle('fcstd-see', look === 'see')
+		cb.title = look === 'see' ? L.transparent : ''
+		row.classList.toggle('off', look === 'off')
+	}
 	const refreshChecks = () => {
-		for (const [name, { cb, row }] of rows) {
-			const s = scene.state(name)
-			cb.checked = s === true
-			row.classList.toggle('off', s === false)
-			cb.indeterminate = s === 'mixed'
+		for (const [name, entry] of rows) paint(entry, lookOf([name]))
+		if (docRow) paint(docRow, lookOf(roots))
+	}
+	// a click goes from shown to see-through to hidden; from anything else back to shown
+	const nextLook = async (names) => {
+		const look = lookOf(names)
+		if (look === 'on' && names.some((n) => scene.transparency(n) !== null)) {
+			// also brings it into view where a part around it is hidden
+			for (const n of names) await scene.setVisible(n, true)
+			for (const n of names) scene.setTransparent(n, true)
+		} else {
+			for (const n of names) scene.setTransparent(n, false)
+			for (const n of names) await scene.setVisible(n, look !== 'see' && look !== 'on')
 		}
-		if (!docRow) return
-		const states = roots.map((name) => scene.state(name))
-		const all = states.every((s) => s === true)
-		const none = states.every((s) => s === false)
-		docRow.cb.checked = all
-		docRow.cb.indeterminate = !all && !none
-		docRow.row.classList.toggle('off', none)
+		refreshChecks()
 	}
 	const updateTree = () => {
 		treeEl.hidden = !(treeShown && rows.size)
@@ -171,10 +191,7 @@ export function mountViewer(container, options = {}) {
 				const li = el('li', {}, row)
 				ul.append(li)
 				rows.set(obj.name, { cb, row })
-				cb.addEventListener('change', async () => {
-					await scene.setVisible(obj.name, cb.checked)
-					refreshChecks()
-				})
+				cb.addEventListener('change', () => nextLook([obj.name]))
 				label.addEventListener('click', () => scene.select(obj.name))
 				if (children.length) {
 					draw(children, li)
@@ -202,11 +219,7 @@ export function mountViewer(container, options = {}) {
 			sub.hidden = !sub.hidden
 			fold.classList.toggle('closed', sub.hidden)
 		})
-		cb.addEventListener('change', async () => {
-			const on = cb.checked
-			for (const n of roots) await scene.setVisible(n, on)
-			refreshChecks()
-		})
+		cb.addEventListener('change', () => nextLook(roots))
 		docRow = { cb, row }
 		roots = nodes.map((n) => n.obj.name)
 		refreshChecks()

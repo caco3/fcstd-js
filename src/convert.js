@@ -6,6 +6,21 @@ import { parseWires } from './brep.js'
 /** Part of the cache key: change it when the result of convertBrep changes. */
 export const CONVERT_VERSION = 2
 
+/** Most triangles of an STL or 3MF file that edges are looked for in: it takes seconds and memory per million */
+export const EDGE_TRIANGLES = 1e6
+
+/**
+ * Where the surface of a mesh folds by more than 30 degrees, and its open borders.
+ *
+ * @param {Float32Array} position nine numbers for each triangle
+ * @return {Float32Array} six numbers for each line
+ */
+export function meshEdges(position) {
+	const g = new BufferGeometry()
+	g.setAttribute('position', new BufferAttribute(position, 3))
+	return new Float32Array(new EdgesGeometry(g, 30).attributes.position.array)
+}
+
 /**
  * @param {object} occt the occt-import-js module
  * @param {Uint8Array} data content of a .brp file
@@ -72,9 +87,7 @@ export function convertMesh(data) {
 		normal.copyWithin(f * 9 + 6, f * 9, f * 9 + 3)
 	}
 	const index = new Uint32Array(count * 3).map((_, i) => i)
-	const g = new BufferGeometry()
-	g.setAttribute('position', new BufferAttribute(position, 3))
-	const edges = new Float32Array(new EdgesGeometry(g, 30).attributes.position.array)
+	const edges = meshEdges(position)
 	const faces = new Uint32Array(count ? [0, count - 1] : [])
 	return { success: count > 0, meshes: count ? [{ position, normal, index, faces, edges }] : [], wires }
 }
@@ -148,9 +161,11 @@ function stlCorners(data) {
  * An STL file: one mesh without colour or structure, shaded flat.
  *
  * @param {Uint8Array} data content of the file
+ * @param {object} [limits]
+ * @param {number} [limits.edgeTriangles] no edges are drawn for a mesh with more triangles
  * @return {ReturnType<typeof convertStep>}
  */
-export function convertStl(data) {
+export function convertStl(data, limits = {}) {
 	const position = stlCorners(data)
 	const wires = new Float32Array()
 	if (!position?.length || !position.every(Number.isFinite)) return { success: false, meshes: [], wires }
@@ -167,7 +182,7 @@ export function convertStl(data) {
 		normal: new Float32Array(g.attributes.normal.array),
 		index,
 		faces: new Uint32Array([0, index.length / 3 - 1]),
-		edges: new Float32Array(),
+		edges: index.length / 3 <= (limits.edgeTriangles ?? EDGE_TRIANGLES) ? meshEdges(position) : new Float32Array(),
 	}
 	return { success: true, root: { name: '', meshes: [0], children: [] }, meshes: [mesh], wires }
 }

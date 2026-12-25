@@ -23,6 +23,8 @@ export const VIEWS = {
 }
 
 const DEFAULT_COLOR = 0xc8ccd2
+/** Opacity of an object that has been made see-through */
+const SEE_THROUGH = 0.25
 const EDGE_COLOR = 0x151820
 const WIRE_COLOR = 0x3b82f6
 // Above this many vertices an object with several instances is not merged into one mesh (memory)
@@ -236,7 +238,7 @@ export class FcstdScene extends EventTarget {
 			const group = new THREE.Group()
 			group.name = obj.name
 			this.root.add(group)
-			this.items.set(obj.name, { obj, group, loaded: false, own: !!obj.visible })
+			this.items.set(obj.name, { obj, group, loaded: false, own: !!obj.visible, see: false })
 		}
 		this._applyVisibility()
 		this.dispatchEvent(new CustomEvent('tree', { detail: this.tree }))
@@ -281,7 +283,8 @@ export class FcstdScene extends EventTarget {
 		const limits = { ...LIMITS, ...this.options.limits }
 		if (data.byteLength > limits.bytes) throw new Error('the file is too large')
 		// the whole file is converted at once, so the whole result is kept in the cache
-		const key = await contentKey(`${CONVERT_VERSION}-${format}`, data)
+		// STL and 3MF results without edges, from before, are not used again
+		const key = await contentKey(`${CONVERT_VERSION}-${format}${format === 'step' ? '' : '-edges'}`, data)
 		let result = key && await this._cache.get(key)
 		if (!result) {
 			const label = path.split('/').pop() || format.toUpperCase()
@@ -446,6 +449,7 @@ export class FcstdScene extends EventTarget {
 			const draws = await this._draws(it, occt)
 			if (this._disposed || this.items.get(it.obj.name) !== it) return
 			this._build(it, draws)
+			if (it.see) this._opacity(it)
 		} catch (e) {
 			if (this.items.get(it.obj.name) !== it) return
 			this._failed(it, e.message || String(e))
@@ -570,6 +574,56 @@ export class FcstdScene extends EventTarget {
 			done++
 		}
 		if (todo.length) this.dispatchEvent(new CustomEvent('progress', { detail: { done, total: todo.length, label: '' } }))
+	}
+
+	// ---- see-through ----
+
+	/** The objects with a shape that an object is, or holds. */
+	_shapes(name, done = new Set()) {
+		const it = this.items.get(name)
+		if (!it || done.has(name)) return []
+		done.add(name)
+		return it.obj.hasShape ? [it] : it.obj.group.flatMap((c) => this._shapes(c, done))
+	}
+
+	/**
+	 * @return {true|false|'mixed'|null} whether what is shown of an object has been made see-through; null where there
+	 *   are no surfaces that could be, as with a sketch
+	 */
+	transparency(name) {
+		// what is not converted yet may have surfaces
+		const all = this._shapes(name).filter((it) => !it.loaded || it.group.getObjectByProperty('isMesh', true))
+		if (!all.length) return null
+		const shown = all.filter((it) => this.state(it.obj.name))
+		const see = (shown.length ? shown : all).map((it) => it.see)
+		if (see.every((s) => !s)) return false
+		return see.every(Boolean) ? true : 'mixed'
+	}
+
+	/**
+	 * Makes an object, or everything in a container, see-through, or gives it back the look of the file. Only the
+	 * view changes.
+	 */
+	setTransparent(name, on) {
+		for (const it of this._shapes(name)) {
+			it.see = on
+			this._opacity(it)
+		}
+		this.requestRender()
+		this.dispatchEvent(new CustomEvent('visibility', { detail: name }))
+	}
+
+	_opacity(it) {
+		it.group.traverse((o) => {
+			if (!o.isMesh) return
+			for (const m of [].concat(o.material)) {
+				const file = m.userData.file ??= { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite }
+				// what the file has even more transparent stays so
+				const next = it.see ? { opacity: Math.min(file.opacity, SEE_THROUGH), transparent: true, depthWrite: false } : file
+				if (m.transparent !== next.transparent) m.needsUpdate = true
+				Object.assign(m, next)
+			}
+		})
 	}
 
 	/** Selects (highlights) an object, or clears the selection with null. Selecting it again deselects. */

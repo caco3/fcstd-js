@@ -2,6 +2,7 @@
 // 3MF files (a zip with XML) to the same form as a converted STEP file. Runs in the worker, which has no DOMParser:
 // the XML is read tag by tag.
 import JSZip from 'jszip'
+import { EDGE_TRIANGLES, meshEdges } from './convert.js'
 import { unpack } from './unpack.js'
 
 // one XML part becomes a string of its size
@@ -180,6 +181,9 @@ function mesh(object, part, transform, name, triangles, filament) {
 		faceColors.push(g.colour || GREY)
 	}
 	triangles.left -= total / 3
+	// one budget for all objects of the file
+	const outlined = total / 3 <= triangles.edges
+	if (outlined) triangles.edges -= total / 3
 	const index = new Uint32Array(total)
 	for (let i = 0; i < total; i++) index[i] = i
 	const colours = groups.size > 1
@@ -191,7 +195,7 @@ function mesh(object, part, transform, name, triangles, filament) {
 		normal,
 		index,
 		faces: new Uint32Array(faces),
-		edges: new Float32Array(),
+		edges: outlined ? meshEdges(position) : new Float32Array(),
 	}
 }
 
@@ -203,6 +207,7 @@ function mesh(object, part, transform, name, triangles, filament) {
  * @param {number} [limits.bytes] most the XML parts may be together when unpacked
  * @param {number} [limits.instances] most objects that are placed
  * @param {number} [limits.triangles] most triangles of all placed objects together
+ * @param {number} [limits.edgeTriangles] most triangles that edges are looked for in
  * @return {Promise<ReturnType<typeof import('./convert.js').convertStep>>}
  */
 export async function convert3mf(data, limits = {}) {
@@ -236,7 +241,7 @@ export async function convert3mf(data, limits = {}) {
 	const filaments = filamentColours(await text('Metadata/project_settings.config'))
 
 	const meshes = []
-	const triangles = { left: limits.triangles ?? MAX_TRIANGLES }
+	const triangles = { left: limits.triangles ?? MAX_TRIANGLES, edges: limits.edgeTriangles ?? EDGE_TRIANGLES }
 	let places = (limits.instances ?? 50000) * 2
 	const place = async (ref, transform, depth, { label, settings, extruder } = {}) => {
 		const part = await load(ref.part)

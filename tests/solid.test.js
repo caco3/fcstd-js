@@ -108,6 +108,11 @@ describe('STL', () => {
 		expect(convertStl(text('solid\nvertex a 0 0\nvertex 1 0 0\nvertex 0 1 0\n')).success).toBe(false)
 	})
 
+	it('has lines along its folds and open borders, unless it is too large', () => {
+		expect(convertStl(ascii).meshes[0].edges).toHaveLength(3 * 6)
+		expect(convertStl(ascii, { edgeTriangles: 0 }).meshes[0].edges).toHaveLength(0)
+	})
+
 	it('has no structure of its own', () => {
 		const model = solidModel(convertStl(ascii), 'a/b.stl', 10)
 		expect(model.objects.map((o) => o.label)).toEqual(['b'])

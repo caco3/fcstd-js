@@ -47,6 +47,12 @@ describe('3MF', () => {
 		expect(Array.from(r.meshes[1].normal.subarray(0, 3))).toEqual([0, 0, 1])
 	})
 
+	it('has lines along the borders, as far as the budget of the file goes', async () => {
+		const data = await one(`<object id="1">${triangle()}</object>`, '<item objectid="1"/><item objectid="1"/>')
+		expect((await convert3mf(data)).meshes.map((m) => m.edges.length)).toEqual([18, 18])
+		expect((await convert3mf(data, { edgeTriangles: 1 })).meshes.map((m) => m.edges.length)).toEqual([18, 0])
+	})
+
 	it('takes the unit, and keeps the front of a mirrored object', async () => {
 		const r = await convert3mf(await one(`<object id="1">${triangle()}</object>`, '<item objectid="1" transform="-1 0 0 0 1 0 0 0 1 0 0 0"/>', 'centimeter'))
 		expect(corners(r.meshes[0])).toEqual([0, 0, 0, 0, 200, 0, -100, 0, 0])

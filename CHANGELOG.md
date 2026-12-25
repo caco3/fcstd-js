@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 – 2026-12-25
+
+### Added
+
+- Objects can be made see-through: a click on their box in the tree goes from shown to see-through to hidden.
+- STL and 3MF files are drawn with edge lines, which shows shapes that are flush with their surroundings (up to a million
+  triangles per file).
+
 ## 0.4.1 – 2026-12-25
 
 ### Added

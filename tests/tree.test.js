@@ -26,11 +26,11 @@ describe('object tree', () => {
 		expect(root.textContent).toBe('My model')
 		expect(container.querySelector('.fcstd-note').textContent).toContain('gone.FCStd')
 		const cb = root.querySelector('input')
-		cb.checked = false
-		cb.dispatchEvent(new Event('change'))
+		cb.click() // see-through
+		await vi.waitFor(() => expect(cb.classList.contains('fcstd-see')).toBe(true))
+		cb.click()
 		await vi.waitFor(() => expect(ui.scene.items.get('Box').group.visible).toBe(false))
-		cb.checked = true
-		cb.dispatchEvent(new Event('change'))
+		cb.click()
 		await vi.waitFor(() => expect(ui.scene.items.get('Box').group.visible).toBe(true))
 		ui.scene.select('Box')
 		expect(container.querySelector('.fcstd-row.sel').textContent).toBe('Box')

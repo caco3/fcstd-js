@@ -57,12 +57,14 @@ so that the name can decide where it does not.
 - STL (binary or text): one mesh without colour or units.
 - 3MF: the objects of the build list in their places, with names, units, base materials and colour groups. Of Bambu Studio and
   OrcaSlicer files also the filament colour of each part. Textures, other extensions and painted triangles are not read.
+- STL and 3MF meshes have lines where the surface folds by more than 30 degrees, up to a million triangles per file.
 
 ## What it shows
 
 The saved result of every object (the model is not recomputed), with FreeCAD's colour, transparency and visibility, nested
 like the FreeCAD tree under the document's name. Left-drag rotates around the point under the cursor (option
-`rotateAroundCursor`, default on), the wheel zooms towards the cursor. PartDesign bodies show their tip only. Files saved
+`rotateAroundCursor`, default on), the wheel zooms towards the cursor. In the widget's tree a click on an
+object's box goes from shown to see-through to hidden (`scene.setTransparent(name, on)`). PartDesign bodies show their tip only. Files saved
 without GUI (no `GuiDocument.xml`) show objects that no other object uses as input.
 
 - Parts (`App::Part`) and assemblies place and hide their content.

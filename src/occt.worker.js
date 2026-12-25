@@ -13,7 +13,7 @@ self.onmessage = async (ev) => {
 	try {
 		let result
 		if (kind === 'mesh') result = convertMesh(buffer)
-		else if (kind === 'stl') result = convertStl(buffer)
+		else if (kind === 'stl') result = convertStl(buffer, limits)
 		else if (kind === '3mf') result = await convert3mf(buffer, limits)
 		else {
 			occt ??= await occtimportjs(wasmUrl ? { locateFile: () => wasmUrl } : {})

@@ -22,9 +22,9 @@ A dove with an olive branch on a shield, to print in several colours.
 | File | Content |
 | --- | --- |
 | `Taube.FCStd`<br>0.4 MB | Sketches and extrusions, with their colours.<br><br><img src="Taube.png" width="360" alt="Taube in FreeCAD"> <img src="screenshots/Taube.png" width="360" alt="Taube FCStd in fcstd-js"> |
-| `Taube.3mf`<br>2.0 MB | A Bambu Studio project: parts in other files of the package, filament colours per part. It lies face down, as it is printed, so the picture is taken from below.<br>Good for checking: the production extension and the slicer's colours.<br><br><img src="screenshots/Taube%203MF.png" width="360" alt="Taube 3MF in fcstd-js"> |
+| `Taube.3mf`<br>2.0 MB | A Bambu Studio 3mf.<br><br><img src="screenshots/Taube%203MF.png" width="360" alt="Taube 3MF in fcstd-js"> |
 | `Taube.step`<br>4.8 MB | Exported from FreeCAD, without colours.<br><br><img src="screenshots/Taube%20STEP.png" width="360" alt="Taube STEP in fcstd-js"> |
-| `Taube.stl`<br>13.2 MB | The mesh only: no colours, no edges.<br><br><img src="screenshots/Taube%20STL.png" width="360" alt="Taube STL in fcstd-js"> |
+| `Taube.stl`<br>13.2 MB | The mesh only: no colours; the edge lines are found from the shape.<br><br><img src="screenshots/Taube%20STL.png" width="360" alt="Taube STL in fcstd-js"> |
 
 The last three have one picture, by fcstd-js.
 
