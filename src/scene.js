@@ -3,6 +3,7 @@
 // and drives this class (see README).
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { annotation } from './annotate.js'
 import { contentKey, memoryCache, persistentCache } from './cache.js'
 import { CONVERT_VERSION } from './convert.js'
 import { loadOcct } from './occt.js'
@@ -120,7 +121,7 @@ export class FcstdScene extends EventTarget {
 	 * @param {boolean} [options.rotateAroundCursor] rotate around the point under the mouse and zoom towards it (default true);
 	 *   false: classic orbit around the view centre
 	 * @param {(path: string) => Promise<ArrayBuffer|null>} [options.resolve] fetches linked files (see parseFcstd)
-	 * @param {{instances?: number, files?: number}} [options.limits] see parseFcstd
+	 * @param {{instances?: number, files?: number, bytes?: number}} [options.limits] see parseFcstd
 	 * @param {boolean} [options.persistentCache] keep converted shapes in IndexedDB (default false: in memory only)
 	 * @param {{get: (key: string) => Promise<object>, set: (key: string, value: object) => Promise<void>}} [options.cache]
 	 *   own cache for converted shapes, instead of the built-in ones
@@ -301,9 +302,14 @@ export class FcstdScene extends EventTarget {
 			// the model it belongs to is gone: do not convert the rest of it
 			if (this.items.get(it.obj.name) !== it) break
 			const leaf = inst.doc.byName.get(inst.name)
+			const matrix = inst.chain.length ? chainMatrix(inst.chain) : null
+			// image planes, texts and dimensions are not shapes to convert
+			if (leaf.image || leaf.note) {
+				out.push({ objects: await annotation(inst.doc, leaf), matrix })
+				continue
+			}
 			const shape = await this._convert(inst.doc, leaf, occt)
 			const look = inst.material || leaf
-			const matrix = inst.chain.length ? chainMatrix(inst.chain) : null
 			out.push({ shape, matrix, look, leaf, faces: !inst.material && leaf.faceColors, painted: inst.faces })
 		}
 		return out
@@ -329,7 +335,7 @@ export class FcstdScene extends EventTarget {
 		const meshes = []
 		const edges = []
 		const wires = []
-		for (const { shape, matrix, look, leaf, faces, painted } of draws) {
+		for (const { shape, matrix, look, leaf, faces, painted } of draws.filter((d) => d.shape)) {
 			const transparency = look.transparency || 0
 			const colour = look.color ? rgb(look.color) : new THREE.Color(DEFAULT_COLOR)
 			// one colour per face, if the file has exactly as many as the shape has faces
@@ -376,6 +382,20 @@ export class FcstdScene extends EventTarget {
 			add(lines, matrix)
 		}
 
+		for (const { objects, matrix } of draws.filter((d) => d.objects)) {
+			for (const object of objects) {
+				// each instance has its own place: the object's own one inside that of the instance
+				if (matrix) {
+					const holder = new THREE.Group()
+					holder.matrixAutoUpdate = false
+					holder.matrix.copy(matrix)
+					object.userData.name = it.obj.name
+					holder.add(object)
+					it.group.add(holder)
+				} else add(object)
+			}
+		}
+
 		const vertices = meshes.reduce((n, d) => n + d.mesh.position.length / 3, 0)
 		if (meshes.length && (draws.length === 1 || vertices <= MERGE_LIMIT)) {
 			addMesh(mergeMeshes(meshes, keys))
@@ -420,7 +440,10 @@ export class FcstdScene extends EventTarget {
 		for (const it of this.items.values()) {
 			it.group.traverse((o) => {
 				o.geometry?.dispose()
-				for (const m of [].concat(o.material || [])) m.dispose?.()
+				for (const m of [].concat(o.material || [])) {
+					m.map?.dispose()
+					m.dispose?.()
+				}
 			})
 		}
 		this.root.clear()
@@ -577,7 +600,7 @@ export class FcstdScene extends EventTarget {
 
 	_applySettings() {
 		this.root.traverse((o) => {
-			if (o.isMesh) for (const m of [].concat(o.material)) m.wireframe = this.settings.wireframe
+			if (o.isMesh && !o.userData.isNote) for (const m of [].concat(o.material)) m.wireframe = this.settings.wireframe
 			if (o.userData.isEdges) o.visible = this.settings.edges && !this.settings.wireframe
 		})
 		this.requestRender()

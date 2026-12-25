@@ -62,13 +62,6 @@ describe('demo files', { timeout: 300000 }, () => {
 	})
 
 	// from FreeCAD-library, see demo/README.md
-	it('Digital_caliper (PartDesign bodies and link arrays)', async () => {
-		const r = await open('Digital_caliper')
-		check(r)
-		expect(r.drawn.length).toBeGreaterThan(20)
-		r.scene.dispose()
-	})
-
 	it('EmergencyButton_LAY37 (saved by FreeCAD 0.16)', async () => {
 		const r = await open('EmergencyButton_LAY37')
 		check(r)

@@ -1,6 +1,6 @@
 {
   "name": "fcstd-js",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Read and render FreeCAD .FCStd files in the browser (no FreeCAD, no server): parser plus a three.js scene",
   "license": "AGPL-3.0-or-later",
   "type": "module",

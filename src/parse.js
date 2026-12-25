@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // FCStd parsing: zip + XML only, no rendering.
 import JSZip from 'jszip'
+import { unpack } from './unpack.js'
 
 const GROUP_PROPS = new Set(['Group', 'ElementList'])
 // Link properties that do NOT mean "this object is an input of the other one"
@@ -20,7 +21,11 @@ export const LIMITS = {
 	instances: 50000,
 	/** linked documents that are asked for */
 	files: 100,
+	/** size of the opened files together when unpacked */
+	bytes: 1024 * 1024 * 1024,
 }
+// the XML files become a DOM tree many times their size
+const MAX_XML = 256 * 1024 * 1024
 const MAX_DEPTH = 100
 
 class TooBig extends Error {}
@@ -82,16 +87,55 @@ const isGeoContainer = (o) => GEO_TYPES.has(o.type) || o.type === 'PartDesign::B
 
 async function readFile(zip, name) {
 	const f = name && zip.file(name)
-	return f ? f.async('uint8array') : null
+	return f ? unpack(f) : null
+}
+
+async function readXml(entry, parser) {
+	if (entry._data?.uncompressedSize > MAX_XML) throw new Error(`${entry.name} is too large`)
+	return parser.parseFromString(new TextDecoder().decode(await unpack(entry)), 'application/xml')
+}
+
+/** Refuses a zip that unpacks to more than is left of the budget. */
+function claimSize(zip, size) {
+	for (const f of Object.values(zip.files)) size.left -= f._data?.uncompressedSize || 0
+	if (size.left < 0) throw new Error('the file is too large when unpacked')
+}
+
+const vector = (p) => {
+	const v = p.querySelector('PropertyVector')
+	return v ? ['valueX', 'valueY', 'valueZ'].map((a) => Number(v.getAttribute(a)) || 0) : null
+}
+const strings = (p) => [...p.querySelectorAll('StringList > String')].map((x) => x.getAttribute('value'))
+
+/** Texts and dimensions: what is needed to draw them, from the properties of the object */
+function readNote(obj, props) {
+	const find = (name) => [...props.children].find((p) => p.getAttribute('name') === name)
+	const points = (names) => Object.fromEntries(names.map((n) => [n[0].toLowerCase() + n.slice(1), find(n) && vector(find(n))]))
+	const number = (name) => Number(find(name) && propValue(find(name))) || 0
+	const lines = find('LabelText') || (obj.type === 'App::FeaturePython' && !find('Shape') && find('Text'))
+	if (lines && (obj.type.startsWith('App::Annotation') || obj.type === 'App::FeaturePython')) {
+		const text = strings(lines)
+		if (!text.length) return null
+		if (obj.type === 'App::FeaturePython') return { kind: 'text', lines: text, view: {} }
+		if (obj.type === 'App::Annotation') return { kind: 'annotation', lines: text, view: {}, ...points(['Position']) }
+		return { kind: 'annotation', lines: text, view: {}, ...points(['BasePosition', 'TextPosition']) }
+	}
+	if (obj.type !== 'App::FeaturePython' || !find('Dimline')) return null
+	if (find('Center') && find('FirstAngle')) {
+		return { kind: 'angle', view: {}, ...points(['Center', 'Dimline', 'Normal']), first: number('FirstAngle'), last: number('LastAngle') }
+	}
+	if (!find('Start') || !find('End')) return null
+	return { kind: 'length', view: {}, ...points(['Start', 'End', 'Dimline', 'Direction', 'Normal']) }
 }
 
 /** Reads one document: its objects with their properties, without relating them to other documents. */
-async function readDocument(buffer, DomParser) {
+async function readDocument(buffer, DomParser, size) {
 	const zip = await JSZip.loadAsync(buffer)
+	claimSize(zip, size)
 	const docFile = zip.file('Document.xml')
 	if (!docFile) throw new Error('Not a FreeCAD file: Document.xml missing')
 	const parser = new DomParser()
-	const doc = parser.parseFromString(await docFile.async('string'), 'application/xml')
+	const doc = await readXml(docFile, parser)
 	if (doc.querySelector('parsererror')) throw new Error('Document.xml could not be parsed')
 	const label = doc.querySelector('Document > Properties > Property[name="Label"] > String')?.getAttribute('value') || ''
 
@@ -105,6 +149,8 @@ async function readDocument(buffer, DomParser) {
 			shapeFile: null,
 			meshFile: null,
 			meshEdges: false,
+			image: null,
+			note: null,
 			group: [],
 			inputs: new Set(),
 			visible: null,
@@ -131,6 +177,8 @@ async function readDocument(buffer, DomParser) {
 			// App::Link, App::LinkElement and everything with a link extension (Draft link arrays)
 			const isLink = obj.type.startsWith('App::Link') || !!o.querySelector('Extensions > Extension[type^="App::Link"]')
 			if (isLink) obj.link = { target: null, file: null, transform: false, scale: [1, 1, 1], files: {}, elements: null, count: 0, visibility: [], material: null, materials: [], coloured: [], faces: [] }
+			obj.note = readNote(obj, props)
+			if (obj.type === 'Image::ImagePlane') obj.image = { file: null, width: 0, height: 0 }
 			for (const p of props.children) {
 				const pname = p.getAttribute('name')
 				const ptype = p.getAttribute('type') || ''
@@ -161,6 +209,10 @@ async function readDocument(buffer, DomParser) {
 					obj.link.coloured = [...p.querySelectorAll('Sub')].map((x) => x.getAttribute('value'))
 				} else if (pname === 'Mesh' && ptype === 'Mesh::PropertyMeshKernel') {
 					obj.meshFile = child?.getAttribute('file') || null
+				} else if (obj.image && pname === 'ImageFile') {
+					obj.image.file = child?.getAttribute('file') || null
+				} else if (obj.image && (pname === 'XSize' || pname === 'YSize')) {
+					obj.image[pname === 'XSize' ? 'width' : 'height'] = Number(propValue(p)) || 0
 				} else if (pname === 'Label') {
 					obj.label = propValue(p) || obj.name
 				} else if (pname === 'Shape') {
@@ -200,7 +252,7 @@ async function readGui(zip, objects, parser) {
 	let hasGui = false
 	const guiFile = zip.file('GuiDocument.xml')
 	if (!guiFile) return hasGui
-	const gdoc = parser.parseFromString(await guiFile.async('string'), 'application/xml')
+	const gdoc = await readXml(guiFile, parser)
 	for (const vp of gdoc.querySelectorAll('ViewProviderData > ViewProvider')) {
 		const obj = objects.get(vp.getAttribute('name'))
 		if (!obj) continue
@@ -211,6 +263,7 @@ async function readGui(zip, objects, parser) {
 		for (const p of props.children) {
 			const n = p.getAttribute('name')
 			if (n === 'Visibility') obj.visible = propValue(p) === 'true'
+			else if (obj.note) obj.note.view[n] = propValue(p)
 			else if (obj.link && (n === 'ShapeColor' || n === 'ShapeAppearance')) {
 			// a link shows its target's colours; its own appearance is only what it would override them with
 				if (n === 'ShapeAppearance') override.appearance = p.querySelector('MaterialList')?.getAttribute('file')
@@ -289,11 +342,12 @@ function arrange(model) {
 	for (const o of objects.values()) for (const i of o.inputs) usedAsInput.add(i)
 
 	for (const o of objects.values()) {
-		const file = o.shapeFile || o.meshFile
-		o.ownShape = !!(file && model.zip.file(file)?._data.uncompressedSize > 0)
+		const file = o.shapeFile || o.meshFile || o.image?.file
+		// texts and dimensions have no file, they are drawn from their properties
+		o.ownShape = !!o.note || !!(file && model.zip.file(file)?._data.uncompressedSize > 0)
 		if (o.visible === null) {
 			// no GUI info (file saved headless): show only "final" shapes, and all containers
-			o.visible = GEO_TYPES.has(o.type) || ((!!o.shapeFile || !!o.meshFile || !!o.link) && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type))
+			o.visible = GEO_TYPES.has(o.type) || !!o.image || !!o.note || ((!!o.shapeFile || !!o.meshFile || !!o.link) && !usedAsInput.has(o.name) && !/Sketch|Spreadsheet/.test(o.type))
 		}
 	}
 	// elements of a link array that exist as objects: FreeCAD saves them as hidden, the array says which are shown
@@ -375,8 +429,9 @@ function geometry(work, model, o, externals, seen) {
 		}
 		return out
 	}
-	// a mesh is saved without its placement, a shape with it
-	const own = () => o.ownShape ? [{ doc: model, name: o.name, path: [], chain: o.meshFile && !o.shapeFile && o.placement ? [o.placement] : [], material: null, faces: null }] : []
+	// a mesh, an image and a text are saved without their placement, a shape with it
+	const placed = o.placement && !o.shapeFile && (o.meshFile || o.image || o.note?.kind === 'text')
+	const own = () => o.ownShape ? [{ doc: model, name: o.name, path: [], chain: placed ? [o.placement] : [], material: null, faces: null }] : []
 	if (o.link) {
 		// link groups, and arrays whose elements are objects
 		if (o.group.length) return under(work, members(), [stepOf(o)], o.link.material).map((i) => painted(work, i, { ...o.link, container: true }, o.group.indexOf(i.path[0])))
@@ -454,17 +509,18 @@ function resolvePath(from, file) {
  * @param {string} [options.path] where the file is, as understood by resolve
  * @param {(path: string) => Promise<ArrayBuffer|Uint8Array|Blob|null>} [options.resolve] fetches a file that the
  *   document links to. The path comes from the document and is not to be trusted: check it before reading.
- * @param {{instances?: number, files?: number}} [options.limits] overrides of LIMITS
+ * @param {{instances?: number, files?: number, bytes?: number}} [options.limits] overrides of LIMITS
  * @return {Promise<{zip: object, label: string, objects: object[], hasGui: boolean, thumbnail: object|null, missing: string[], problems: object[]}>}
  *   missing: linked files that could not be read; problems: objects that are not drawn because of the limits
  */
 export async function parseFcstd(buffer, options = {}) {
 	const DomParser = options.DOMParser || globalThis.DOMParser
-	const model = await readDocument(buffer, DomParser)
+	const limits = { ...LIMITS, ...options.limits }
+	const size = { left: limits.bytes }
+	const model = await readDocument(buffer, DomParser, size)
 	model.path = options.path || ''
 	const externals = new Map([[model.path, model]])
 	const missing = []
-	const limits = { ...LIMITS, ...options.limits }
 	let asked = 0
 	const queue = [model]
 	for (let doc = queue.shift(); doc; doc = queue.shift()) {
@@ -476,7 +532,7 @@ export async function parseFcstd(buffer, options = {}) {
 			try {
 				const data = options.resolve && asked++ < limits.files && await options.resolve(path)
 				if (!data) throw new Error('not available')
-				const other = await readDocument(data, DomParser)
+				const other = await readDocument(data, DomParser, size)
 				other.path = path
 				externals.set(path, other)
 				queue.push(other)
@@ -497,7 +553,7 @@ export async function parseFcstd(buffer, options = {}) {
 
 /** The geometry file of an object: a BREP shape or a mesh */
 export async function readShape(model, obj) {
-	return model.zip.file(obj.shapeFile || obj.meshFile).async('uint8array')
+	return unpack(model.zip.file(obj.shapeFile || obj.meshFile))
 }
 
 // Objects FreeCAD keeps out of the tree (they live inside an App::Origin)
@@ -520,8 +576,10 @@ export function buildTree(model) {
 	const claim = (parent, name) => {
 		if (byName.has(name) && name !== parent.name && !claimedBy.has(name)) claimedBy.set(name, parent.name)
 	}
-	// groups take precedence over input links
-	for (const o of objs) for (const c of o.group) claim(o, c)
+	// Groups take precedence over input links. A part lists all that is in it, also what sits in a folder inside it:
+	// the folder claims first.
+	const isFolder = (o) => !GEO_TYPES.has(o.type) && o.type !== 'PartDesign::Body'
+	for (const o of [...objs].sort((a, b) => isFolder(b) - isFolder(a))) for (const c of o.group) claim(o, c)
 	for (const o of objs) for (const c of o.inputs) claim(o, c)
 	const kids = new Map(objs.map((o) => [o.name, []]))
 	for (const [child, parent] of claimedBy) kids.get(parent).push(byName.get(child))

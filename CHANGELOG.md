@@ -1,13 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-25
 
 ### Added
 
-- Demo files from FreeCAD-library (digital caliper, emergency button, robot control board), see `demo/README.md`.
+- Image planes, texts, annotations and Draft dimensions are shown.
+- Option `limits.bytes`: how large a file may be when unpacked (default 1 GiB).
+- Demo files: annotations, an Assembly workbench assembly, and two models from FreeCAD-library (emergency button, robot
+  control board), see `demo/README.md`.
+
+### Security
+
+- A small file that unpacks to gigabytes is refused; an entry that is larger than the zip says is not unpacked further.
 
 ### Fixed
 
+- A folder (group) inside a part keeps its objects in the tree, so the joints of an assembly show under "Joints".
 - `tools/make-freecad-screenshots.py` no longer depends on the first file loading FreeCAD's `pivy`.
 
 ## 0.1.2 – 2026-12-24

@@ -87,7 +87,7 @@ try {
 	}
 
 	const files = readdirSync(join(root, 'demo')).filter((f) => f.endsWith('.FCStd'))
-	const all = [...files, 'Linked Assembly/Wagon.FCStd']
+	const all = [...files, 'Linked Assembly/Wagon.FCStd', 'Workbench Assembly/Box Assembly.FCStd']
 	const pictures = process.argv.includes('--pictures')
 	// for tools/make-freecad-screenshots.py, so that FreeCAD looks from the same place
 	const cameras = []

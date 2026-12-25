@@ -41,8 +41,9 @@ Options of `FcstdScene` and `mountViewer` beyond the obvious:
 - `persistentCache: true`: keeps converted shapes in IndexedDB, so a file opens much faster the next time. The geometry
   stays in the browser until site data is cleared, so it is off by default (in memory only).
 - `cache`: your own `{ get(key), set(key, value) }` instead.
-- `limits: { instances, files }`: how many shapes are drawn, counting every copy of a link or array (default 50000),
-  and how many linked documents are asked for (default 100). Objects beyond that are reported as a `problem`.
+- `limits: { instances, files, bytes }`: how many shapes are drawn, counting every copy of a link or array (default
+  50000), how many linked documents are asked for (default 100), and how large the files may be together when unpacked
+  (default 1 GiB; a larger file is refused). Objects beyond the first two are reported as a `problem`.
 
 `parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
 
@@ -58,9 +59,10 @@ without GUI (no `GuiDocument.xml`) show objects that no other object uses as inp
 - Meshes (`Mesh::Feature`), flat shaded; with edges in FreeCAD's "Flat Lines" display mode.
 - Links (`App::Link`, link groups, Draft link arrays) are drawn as instances of their target, with scale, hidden elements,
   material overrides, colours of single faces and links into other documents (option `resolve`).
+- Assemblies of the Assembly workbench, as they were saved (joints are not solved).
+- Image planes, texts and annotations, and Draft dimensions (length, radius, diameter, angle). Texts are drawn with the
+  browser's font, so they are not quite as wide as in FreeCAD. TechDraw pages are not shown.
 - Per-face colours are read from FreeCAD 1.0 material lists (`ShapeAppearance`) and older `DiffuseColor` lists.
-
-Not yet: texts, dimensions and image planes.
 
 ## Development
 
@@ -75,10 +77,9 @@ npm run test:browser     # builds the widget and opens the demo files in headles
 
 ## To do
 
-- [ ] Limit the unpacked size of a file: a small file that unpacks to gigabytes can freeze or crash the tab.
-- [ ] Texts, dimensions and image planes (`Image::ImagePlane`).
-- [ ] Faster first load of large files.
-- [ ] Test with a real assembly from the Assembly workbench.
+- [ ] Faster first load of large files. Measured: reading the file takes 0.1 to 1.5 s, the rest is OpenCASCADE
+      converting the shapes (75 to 90 % of the work). Converting the biggest shapes first gave no clear gain. Coarser
+      tessellation would be faster, at the cost of round shapes looking round.
 
 Done:
 
@@ -91,6 +92,9 @@ Done:
       heavy model moves.
 - [x] Sketches, wires and other non-solid shapes.
 - [x] Meshes (`Mesh::Feature`).
+- [x] Image planes, texts and dimensions.
+- [x] A limit on the unpacked size of a file.
+- [x] An assembly made with the Assembly workbench opens with its parts where FreeCAD has them.
 - [x] The document name as the tree root, like FreeCAD.
 - [x] Limits for hostile files: link and array counts, nesting depth, linked documents, conversion time.
 - [x] FreeCADViewerNC and fcstd-viewer-web use `v0.1.2` and pass a `resolve` function.

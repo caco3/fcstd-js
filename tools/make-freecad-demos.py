@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import traceback
 
 import FreeCAD as App
@@ -241,11 +242,112 @@ def face_colours():
     finish(doc, os.path.join(OUT, 'Link Face Colours.FCStd'))
 
 
+def test_picture(path):
+    """A picture with a different colour in each corner, so that a turned or mirrored plane can be seen."""
+    from PySide import QtCore, QtGui
+    image = QtGui.QImage(200, 100, QtGui.QImage.Format_RGB32)
+    image.fill(QtGui.QColor(235, 235, 235))
+    painter = QtGui.QPainter(image)
+    for x, y, rgb in ((0, 0, (200, 30, 30)), (150, 0, (30, 150, 30)), (0, 50, (30, 60, 200)), (150, 50, (240, 160, 0))):
+        painter.fillRect(x, y, 50, 50, QtGui.QColor(*rgb))
+    painter.fillRect(QtCore.QRect(70, 20, 60, 10), QtGui.QColor(0, 0, 0))
+    painter.end()
+    image.save(path)
+
+
+def annotations():
+    """An image plane, texts, and linear, radius and angle dimensions."""
+    import Draft
+    doc = App.newDocument('Annotations')
+    plate = label(doc, 'Part::Box', 'Plate', Length=80, Width=50, Height=5)
+    paint(plate, GREY)
+    hole = label(doc, 'Part::Cylinder', 'Boss', Radius=10, Height=12)
+    hole.Placement = at(60, 25, 5)
+    paint(hole, BLUE)
+    with tempfile.TemporaryDirectory() as folder:
+        source = os.path.join(folder, 'picture.png')
+        test_picture(source)
+        plane = doc.addObject('Image::ImagePlane', 'Picture')
+        plane.ImageFile = source
+        plane.XSize, plane.YSize = 40, 20
+        plane.Placement = at(25, 25, 5.2)
+        doc.recompute()
+    flat = Draft.make_text(['Lying in the plane', 'second line'], placement=at(0, -20))
+    flat.ViewObject.FontSize = 6
+    flat.ViewObject.DisplayMode = 'World'
+    screen = Draft.make_text(['Facing the viewer'], placement=App.Placement(V(0, 60, 25), App.Rotation()))
+    screen.ViewObject.FontSize = 6
+    screen.ViewObject.DisplayMode = 'Screen'
+    screen.ViewObject.TextColor = RED
+    note = doc.addObject('App::Annotation', 'Note')
+    note.Position = V(80, 50, 30)
+    note.LabelText = ['An annotation']
+    doc.recompute()
+    length = Draft.make_linear_dimension(V(0, 0, 5), V(80, 0, 5), V(40, -8, 5))
+    radius = Draft.make_radial_dimension_obj(hole, 3, 'radius', V(75, 45, 17))
+    angle = Draft.make_angular_dimension(V(0, 50, 5), [0, 90], V(20, 62, 5))
+    doc.recompute()
+    for dimension in (length, radius, angle):
+        dimension.ViewObject.FontSize = 4
+        for prop in ('ArrowSize', 'ArrowSizeStart', 'ArrowSizeEnd'):
+            if hasattr(dimension.ViewObject, prop):
+                setattr(dimension.ViewObject, prop, '2 mm')
+    finish(doc, os.path.join(OUT, 'Annotations.FCStd'))
+
+
+def assembly():
+    """An assembly of the Assembly workbench, turned as a whole: a grounded base, a lid and a part from another file."""
+    import JointObject
+    base = os.path.join(OUT, 'Workbench Assembly')
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    lib = App.newDocument('Knob')
+    knob = label(lib, 'Part::Cylinder', 'Knob', Radius=8, Height=12)
+    paint(knob, ORANGE)
+    finish(lib, os.path.join(base, 'Knob.FCStd'))
+
+    doc = App.newDocument('Box Assembly')
+    doc.saveAs(os.path.join(base, 'Box Assembly.FCStd'))
+    asm = doc.addObject('Assembly::AssemblyObject', 'Assembly')
+    joints = asm.newObject('Assembly::JointGroup', 'Joints')
+    bottom = label(doc, 'Part::Box', 'Bottom', Length=40, Width=30, Height=10)
+    lid = label(doc, 'Part::Box', 'Lid', Length=40, Width=30, Height=4)
+    paint(bottom, GREEN)
+    paint(lid, BLUE)
+    asm.addObject(bottom)
+    asm.addObject(lid)
+    lid.Placement = at(0, 0, 10)
+    top = asm.newObject('App::Link', 'KnobLink')
+    top.LinkedObject = knob
+    top.LinkPlacement = at(20, 15, 14)
+    doc.recompute()
+    # placements are set here rather than solved: the viewer reads what is saved
+    ground = joints.newObject('App::FeaturePython', 'GroundedJoint')
+    JointObject.GroundedJoint(ground, bottom)
+    JointObject.ViewProviderGroundedJoint(ground.ViewObject)
+    asm.Placement = at(10, 20, 0, 30)
+    doc.recompute()
+    finish(doc, os.path.join(OUT, 'Workbench Assembly', 'Box Assembly.FCStd'))
+    # the assembly has no shape of its own: its parts, where FreeCAD puts them
+    boxes = expected['Workbench Assembly/Box Assembly.FCStd']
+    for part in ('Bottom', 'Lid', 'KnobLink'):
+        b = Part.getShape(asm, part + '.').BoundBox
+        boxes[part] = [round(v, 4) for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
+
+
 status = 0
 try:
     os.makedirs(OUT, exist_ok=True)
     kept = backups()
-    for make in (links, draft_arrays, linked_documents, meshes, face_colours):
+    makers = (links, draft_arrays, linked_documents, meshes, face_colours, annotations, assembly)
+    # ONLY=meshes,assembly makes some of them again and keeps the rest
+    only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else []
+    if only:
+        with open(os.path.join(OUT, 'expected.json')) as f:
+            expected.update(json.load(f))
+    for make in makers:
+        if only and make.__name__ not in only:
+            continue
         make()
         print('made', make.__name__, flush=True)
     with open(os.path.join(OUT, 'expected.json'), 'w') as f:

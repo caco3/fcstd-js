@@ -26,7 +26,16 @@ export function loadOcct() {
 	}
 }
 
+/** jsdom decodes no pictures and draws no text: enough of both for the code that uses them */
+function drawing() {
+	globalThis.createImageBitmap ??= async () => ({ width: 200, height: 100, close() {} })
+	HTMLCanvasElement.prototype.getContext = function() {
+		return { measureText: (t) => ({ width: t.length * 30 }), fillText: (text) => (this.written ??= []).push(text) }
+	}
+}
+
 export function canvas(width = 800, height = 600) {
+	drawing()
 	globalThis.ResizeObserver ??= class {
 		observe() {}
 		disconnect() {}
