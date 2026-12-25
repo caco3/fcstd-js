@@ -55,8 +55,8 @@ so that the name can decide where it does not.
 - STEP: the assembly structure, names and colours of the file. It is converted in one piece, so a large file takes a
   while before anything shows; a conversion is given up after ten minutes.
 - STL (binary or text): one mesh without colour or units.
-- 3MF: the objects of the build list in their places, with names, units, base materials and colour groups. Textures,
-  the other extensions and the slicers' own filament colours and painting are not read.
+- 3MF: the objects of the build list in their places, with names, units, base materials and colour groups. Of Bambu Studio and
+  OrcaSlicer files also the filament colour of each part. Textures, other extensions and painted triangles are not read.
 
 ## What it shows
 

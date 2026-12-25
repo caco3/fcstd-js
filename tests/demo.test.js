@@ -149,3 +149,14 @@ describe('link appearance', () => {
 		r.scene.dispose()
 	})
 })
+
+describe('one model in four formats', () => {
+	it.each(['Taube.FCStd', 'Taube.3mf', 'Taube.step', 'Taube.stl'])('draws %s', async (file) => {
+		const scene = new FcstdScene(canvas(), { resolve })
+		const problems = []
+		scene.addEventListener('problem', (e) => problems.push(e.detail))
+		await scene.load(readFileSync(`demo/${file}`), { path: file })
+		expect(problems).toEqual([])
+		expect(scene._visibleBox().isEmpty()).toBe(false)
+	}, 120000)
+})

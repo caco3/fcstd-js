@@ -77,6 +77,16 @@ describe('3MF', () => {
 		expect(r.root.children[0].children[0].name).toBe('Body')
 	})
 
+	it('takes the filament colours of Bambu Studio', async () => {
+		const r = await convert3mf(await pack({
+			'3D/3dmodel.model': model(`<object id="1">${triangle()}</object><object id="2">${triangle()}</object>
+				<object id="3"><components><component objectid="1"/><component objectid="2"/></components></object>`, '<item objectid="3"/>'),
+			'Metadata/model_settings.config': '<config><object id="3"><metadata key="extruder" value="1"/><part id="2"><metadata key="extruder" value="2"/></part></object></config>',
+			'Metadata/project_settings.config': JSON.stringify({ filament_colour: ['#0000FF', '#FFFFFF'] }),
+		}))
+		expect(r.meshes.map((m) => m.color)).toEqual([{ r: 0, g: 0, b: 255 }, { r: 255, g: 255, b: 255 }])
+	})
+
 	it('stops where components multiply, and refuses parts that are too large', async () => {
 		let resources = `<object id="1">${triangle()}</object>`
 		for (let i = 2; i <= 12; i++) resources += `<object id="${i}"><components>${`<component objectid="${i - 1}"/>`.repeat(4)}</components></object>`

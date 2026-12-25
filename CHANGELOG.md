@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 – 2026-12-25
+
+### Added
+
+- 3MF files of Bambu Studio and OrcaSlicer show the filament colour of each part.
+- Demo: one model as FCStd, 3MF, STEP and STL.
+
 ## 0.4.0 – 2026-12-25
 
 ### Added

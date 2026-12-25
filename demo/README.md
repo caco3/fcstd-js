@@ -1,9 +1,9 @@
 # Demo files
 
-FreeCAD models to try the viewer with. The automated tests open all of them: `tests/demo.test.js` (every shape that is
+Models to try the viewer with. The automated tests open all of them: `tests/demo.test.js` (every shape that is
 visible at the start must convert) and `tests/ui/smoke.js` (the same in headless Chrome, with the widget).
 
-Each file is pictured twice from the same camera: by FreeCAD (left) and by fcstd-js (right).
+Each FreeCAD file is pictured twice from the same camera: by FreeCAD (left) and by fcstd-js (right).
 
 ## Real models
 
@@ -14,6 +14,19 @@ Saved with FreeCAD 27.1 (development).
 | `Kids Play Room.FCStd`<br>5.0 MB | A room with furniture, a loft bed and a play tower with a slide. 30 parts, 22 bodies, 109 sketches, a TechDraw page.<br>Good for checking: placed and nested `App::Part`s, hidden parts, transparency, a mixed object tree.<br><br><img src="Kids%20Play%20Room.png" width="360" alt="Kids Play Room in FreeCAD"> <img src="screenshots/Kids%20Play%20Room.png" width="360" alt="Kids Play Room in fcstd-js"> |
 | `Brick Steam Engine.FCStd`<br>11.4 MB | A brick-built locomotive with its electronics. 45 parts, 24 bodies, 152 sketches, imported electronic components.<br>Good for checking: speed (the heaviest file), nested parts, transparency, hidden bodies, loose edges in imported shapes.<br><br><img src="Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in FreeCAD"> <img src="screenshots/Brick%20Steam%20Engine.png" width="360" alt="Brick Steam Engine in fcstd-js"> |
 | `Safe.FCStd`<br>1.5 MB | A safe with two combination dials and a drawer.<br>Good for checking: sketches (switch one on), Draft text, extrusions, fusions and cuts.<br><br><img src="Safe.png" width="360" alt="Safe in FreeCAD"> <img src="screenshots/Safe.png" width="360" alt="Safe in fcstd-js"> |
+
+## One model, four formats
+
+A dove with an olive branch on a shield, to print in several colours.
+
+| File | Content |
+| --- | --- |
+| `Taube.FCStd`<br>0.4 MB | Sketches and extrusions, with their colours.<br><br><img src="Taube.png" width="360" alt="Taube in FreeCAD"> <img src="screenshots/Taube.png" width="360" alt="Taube FCStd in fcstd-js"> |
+| `Taube.3mf`<br>2.0 MB | A Bambu Studio project: parts in other files of the package, filament colours per part. It lies face down, as it is printed, so the picture is taken from below.<br>Good for checking: the production extension and the slicer's colours.<br><br><img src="screenshots/Taube%203MF.png" width="360" alt="Taube 3MF in fcstd-js"> |
+| `Taube.step`<br>4.8 MB | Exported from FreeCAD, without colours.<br><br><img src="screenshots/Taube%20STEP.png" width="360" alt="Taube STEP in fcstd-js"> |
+| `Taube.stl`<br>13.2 MB | The mesh only: no colours, no edges.<br><br><img src="screenshots/Taube%20STL.png" width="360" alt="Taube STL in fcstd-js"> |
+
+The last three have one picture, by fcstd-js.
 
 ## Models from FreeCAD-library
 

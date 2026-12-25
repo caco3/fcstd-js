@@ -37,6 +37,8 @@ const VIEWS = {
 	'Kids Play Room': [0.61, -0.69, 0.39],
 	'Brick Steam Engine': [-0.83, -0.42, 0.37],
 	Safe: [0.68, -0.61, 0.4],
+	// a print file: it lies face down on the bed, the coloured side is underneath
+	'Taube 3MF': [0.45, -0.67, -0.59],
 }
 
 let failed = false
@@ -86,13 +88,14 @@ try {
 		await new Promise((r) => setTimeout(r, 100))
 	}
 
-	const files = readdirSync(join(root, 'demo')).filter((f) => f.endsWith('.FCStd'))
+	const files = readdirSync(join(root, 'demo')).filter((f) => /\.(FCStd|step|stl|3mf)$/.test(f))
 	const all = [...files, 'Linked Assembly/Wagon.FCStd', 'Workbench Assembly/Box Assembly.FCStd']
 	const pictures = process.argv.includes('--pictures')
 	// for tools/make-freecad-screenshots.py, so that FreeCAD looks from the same place
 	const cameras = []
 	for (const name of pictures ? all : []) {
-		const title = basename(name, '.FCStd')
+		// the other formats of a model have its name: their pictures say which they are
+		const title = basename(name).replace(/\.FCStd$/, '').replace(/\.(\w+)$/, (all, type) => ' ' + type.toUpperCase())
 		// the same size as FreeCAD's picture, where there is one
 		const reference = join(root, 'demo', title + '.png')
 		const png = existsSync(reference) && readFileSync(reference)
@@ -100,7 +103,8 @@ try {
 		await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
 		await evaluate(`window.open_(${JSON.stringify(name)})`)
 		const camera = await evaluate(`window.picture_(${JSON.stringify(VIEWS[title] || 'iso')})`)
-		cameras.push({ file: name, picture: title + '.png', width, height, ...camera })
+		// FreeCAD's picture script opens documents: it takes none of the other formats
+		if (name.endsWith('.FCStd')) cameras.push({ file: name, picture: title + '.png', width, height, ...camera })
 		const shot = await send('Page.captureScreenshot')
 		mkdirSync(join(root, 'demo/screenshots'), { recursive: true })
 		writeFileSync(join(root, 'demo/screenshots', title + '.png'), Buffer.from(shot.result.data, 'base64'))
@@ -119,7 +123,7 @@ try {
 		if (process.env.SCREENSHOTS) {
 			mkdirSync(process.env.SCREENSHOTS, { recursive: true })
 			const shot = await send('Page.captureScreenshot')
-			writeFileSync(join(process.env.SCREENSHOTS, basename(name, '.FCStd') + '.png'), Buffer.from(shot.result.data, 'base64'))
+			writeFileSync(join(process.env.SCREENSHOTS, basename(name).replace(/\.FCStd$/, '') + '.png'), Buffer.from(shot.result.data, 'base64'))
 		}
 	}
 	if (!pictures && !await evaluate('window.cached_()')) {

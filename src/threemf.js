@@ -101,21 +101,41 @@ function readPart(xml, part) {
 	return { objects, colours, items, unit }
 }
 
-/** The names Bambu Studio and OrcaSlicer keep beside the model: object id (and part id) -> name */
-function slicerNames(xml) {
-	const names = new Map()
-	const open = []
+/**
+ * What Bambu Studio and OrcaSlicer keep beside the model: names and filament numbers of the objects and their parts.
+ *
+ * @return {Map<string, {name?: string, extruder?: number, parts: Map<string, {name?: string, extruder?: number}>}>}
+ */
+function slicerObjects(xml) {
+	const objects = new Map()
+	let object = null
+	let part = null
 	scan(xml, (name, a) => {
-		if (name === 'object' || name === 'part') open.push(a.id)
-		else if (name === 'metadata' && a.key === 'name' && open.length && a.value) names.set(open.at(-1), a.value)
+		if (name === 'object') objects.set(a.id, object = { parts: new Map() })
+		else if (name === 'part') object?.parts.set(a.id, part = {})
+		else if (name === 'metadata' && a.value) {
+			const target = part || object
+			if (target && a.key === 'name') target.name = a.value
+			else if (target && a.key === 'extruder') target.extruder = Number(a.value)
+		}
 	}, (name) => {
-		if (name === 'object' || name === 'part') open.pop()
+		if (name === 'object') object = null
+		else if (name === 'part') part = null
 	})
-	return names
+	return objects
+}
+
+/** The colours of the filaments of a Bambu Studio or OrcaSlicer project, the first is filament 1 */
+function filamentColours(json) {
+	try {
+		return JSON.parse(json).filament_colour.map(colour)
+	} catch {
+		return []
+	}
 }
 
 /** One object in one place: corners, normals and a face for every colour */
-function mesh(object, part, transform, name, triangles) {
+function mesh(object, part, transform, name, triangles, filament) {
 	const { vertices } = object
 	const count = vertices.length / 3
 	const groups = new Map() // "r,g,b" -> { colour, corners: vertex numbers }
@@ -125,7 +145,7 @@ function mesh(object, part, transform, name, triangles) {
 		const corners = [source[i], source[i + 1], source[i + 2]]
 		if (!corners.every((v) => Number.isInteger(v) && v >= 0 && v < count && [0, 1, 2].every((k) => Number.isFinite(vertices[v * 3 + k])))) continue
 		const p = source[i + 3]
-		const c = (p && part.colours.get(p[0] ?? object.pid)?.[p[1]]) || own || null
+		const c = (p && part.colours.get(p[0] ?? object.pid)?.[p[1]]) || own || filament || null
 		const key = c ? `${c.r},${c.g},${c.b}` : ''
 		if (!groups.has(key)) groups.set(key, { colour: c, corners: [] })
 		groups.get(key).corners.push(...corners)
@@ -212,22 +232,26 @@ export async function convert3mf(data, limits = {}) {
 	}
 	const main = await load(root)
 	if (!main) return failed
-	const names = slicerNames(await text('Metadata/model_settings.config') || '')
+	const slicer = slicerObjects(await text('Metadata/model_settings.config') || '')
+	const filaments = filamentColours(await text('Metadata/project_settings.config'))
 
 	const meshes = []
 	const triangles = { left: limits.triangles ?? MAX_TRIANGLES }
 	let places = (limits.instances ?? 50000) * 2
-	const place = async (ref, transform, depth, label) => {
+	const place = async (ref, transform, depth, { label, settings, extruder } = {}) => {
 		const part = await load(ref.part)
 		const object = part?.objects.get(ref.id)
 		if (!object || depth > MAX_DEPTH || --places < 0 || triangles.left < object.triangles.length / 4) return null
-		const node = { name: label || object.name || names.get(ref.id) || '', meshes: [], children: [] }
+		const node = { name: label || object.name || settings?.name || '', meshes: [], children: [] }
+		// a part without a filament of its own is printed with that of its object
+		const filament = settings?.extruder || extruder
 		if (object.triangles.length) {
-			const m = mesh(object, part, transform, node.name, triangles)
+			const m = mesh(object, part, transform, node.name, triangles, filaments[filament - 1])
 			if (m) node.meshes.push(meshes.push(m) - 1)
 		}
 		for (const component of object.components) {
-			const child = await place(component, multiply(component.transform, transform), depth + 1)
+			const child = await place(component, multiply(component.transform, transform), depth + 1,
+				{ settings: settings?.parts?.get(component.id), extruder: filament })
 			if (child) node.children.push(child)
 		}
 		return node.meshes.length || node.children.length ? node : null
@@ -235,7 +259,7 @@ export async function convert3mf(data, limits = {}) {
 	const scale = [main.unit, 0, 0, 0, main.unit, 0, 0, 0, main.unit, 0, 0, 0]
 	const children = []
 	for (const item of main.items) {
-		const node = await place(item, multiply(item.transform, scale), 0, item.name)
+		const node = await place(item, multiply(item.transform, scale), 0, { label: item.name, settings: slicer.get(item.id) })
 		if (node) children.push(node)
 	}
 	return { success: meshes.length > 0, root: { name: '', meshes: [], children }, meshes, wires: new Float32Array() }
