@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 – 2026-12-25
+
+### Added
+
+- Converted STEP and STL files are kept in the cache like the shapes of FCStd files, so they open faster the next time.
+
+### Changed
+
+- `persistentCache` also empties itself above 512 MB of geometry, and when the browser says the storage is full.
+
 ## 0.3.0 – 2026-12-25
 
 ### Added

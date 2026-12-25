@@ -280,12 +280,18 @@ export class FcstdScene extends EventTarget {
 		}
 		const limits = { ...LIMITS, ...this.options.limits }
 		if (data.byteLength > limits.bytes) throw new Error('the file is too large')
-		const label = path.split('/').pop() || format.toUpperCase()
-		this.dispatchEvent(new CustomEvent('progress', { detail: { done: 0, total: 1, label } }))
-		const occt = await this._occt()
-		// a copy: the worker takes over what it is given
-		const result = await occt.convert(data.slice(), format)
-		if (!result.success) throw new Error(`the ${format.toUpperCase()} file could not be read`)
+		// the whole file is converted at once, so the whole result is kept in the cache
+		const key = await contentKey(`${CONVERT_VERSION}-${format}`, data)
+		let result = key && await this._cache.get(key)
+		if (!result) {
+			const label = path.split('/').pop() || format.toUpperCase()
+			this.dispatchEvent(new CustomEvent('progress', { detail: { done: 0, total: 1, label } }))
+			const occt = await this._occt()
+			// a copy: the worker takes over what it is given
+			result = await occt.convert(data.slice(), format)
+			if (!result.success) throw new Error(`the ${format.toUpperCase()} file could not be read`)
+			if (key) this._cache.set(key, result)
+		}
 		return solidModel(result, path, limits.instances)
 	}
 

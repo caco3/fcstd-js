@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Caches converted shapes (see convertBrep) by the content of their BREP file.
+// Caches converted shapes (see convertBrep) and whole STEP and STL files by the content of what they come from.
 
 const sizeOf = (r) => r.meshes.reduce((n, m) => n + [m.position, m.normal, m.index, m.faces, m.edges].reduce((s, a) => s + (a?.byteLength || 0), 0), r.wires.byteLength)
 
@@ -49,6 +49,14 @@ export function memoryCache(maxBytes = 128 * 1024 * 1024) {
 	}
 }
 
+/** Where persistentCache notes how many bytes it holds */
+const TOTAL = '#bytes'
+
+const committed = (transaction) => new Promise((resolve, reject) => {
+	transaction.oncomplete = () => resolve()
+	transaction.onabort = () => reject(transaction.error)
+})
+
 const done = (request) => new Promise((resolve, reject) => {
 	request.onsuccess = () => resolve(request.result)
 	request.onerror = () => reject(request.error)
@@ -59,9 +67,10 @@ const done = (request) => new Promise((resolve, reject) => {
  * usable (private windows, no permission). The browser holds geometry of the opened files until site data is cleared.
  *
  * @param {string} [name] database name
- * @param {number} [maxEntries] the store is emptied when it grows beyond this
+ * @param {number} [maxEntries] the store is emptied when it grows beyond this many entries
+ * @param {number} [maxBytes] or beyond this many bytes of geometry
  */
-export function persistentCache(name = 'fcstd-js', maxEntries = 5000) {
+export function persistentCache(name = 'fcstd-js', maxEntries = 5000, maxBytes = 512 * 1024 * 1024) {
 	let db = null
 	const open = () => {
 		db ??= new Promise((resolve, reject) => {
@@ -82,11 +91,23 @@ export function persistentCache(name = 'fcstd-js', maxEntries = 5000) {
 			}
 		},
 		async set(key, value) {
+			const size = sizeOf(value)
+			if (size > maxBytes) return
 			try {
-				if (await done((await store('readonly')).count()) >= maxEntries) await done((await store('readwrite')).clear())
-				await done((await store('readwrite')).put(value, key))
-			} catch {
-				// a full or unavailable database only costs speed
+				const shapes = await store('readwrite')
+				let bytes = await done(shapes.get(TOTAL))
+				const entries = await done(shapes.count()) - (bytes === undefined ? 0 : 1)
+				bytes ??= 0
+				if (entries >= maxEntries || bytes + size > maxBytes) {
+					shapes.clear()
+					bytes = 0
+				}
+				shapes.put(value, key)
+				shapes.put(bytes + size, TOTAL)
+				await committed(shapes.transaction)
+			} catch (e) {
+				// a full or unavailable database only costs speed; a full one is emptied, to take what comes next
+				if (e?.name === 'QuotaExceededError') (await store('readwrite')).clear()
 			}
 		},
 	}

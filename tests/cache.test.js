@@ -42,6 +42,19 @@ describe('persistentCache', () => {
 		expect(await c.get('c')).toBeDefined()
 	})
 
+	it('empties itself when the geometry gets too large', async () => {
+		vi.stubGlobal('indexedDB', new IDBFactory())
+		const c = persistentCache('t', 100, 100)
+		await c.set('a', entry(40))
+		await c.set('b', entry(40))
+		await c.set('huge', entry(400))
+		expect(await c.get('a')).toBeDefined()
+		await c.set('c', entry(40))
+		expect(await c.get('a')).toBeUndefined()
+		expect(await c.get('c')).toBeDefined()
+		expect(await c.get('huge')).toBeUndefined()
+	})
+
 	it('does nothing where there is no IndexedDB', async () => {
 		vi.stubGlobal('indexedDB', undefined)
 		const c = persistentCache()

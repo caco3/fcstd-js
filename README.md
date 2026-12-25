@@ -38,7 +38,7 @@ Options of `FcstdScene` and `mountViewer` beyond the obvious:
 - `resolve(path)`: returns the content of a document that the file links to (`App::Link` into another file), or `null`.
   Pass where the main file is with `load(buffer, { path })`; linked paths are relative to it. **The path comes from the
   file and is not to be trusted**: check that it stays where the user is allowed to read.
-- `persistentCache: true`: keeps converted shapes in IndexedDB, so a file opens much faster the next time. The geometry
+- `persistentCache: true`: keeps converted shapes, and converted STEP and STL files, in IndexedDB (at most 512 MB), so a file opens much faster the next time. The geometry
   stays in the browser until site data is cleared, so it is off by default (in memory only).
 - `cache`: your own `{ get(key), set(key, value) }` instead.
 - `limits: { instances, files, bytes }`: how many shapes are drawn, counting every copy of a link or array (default

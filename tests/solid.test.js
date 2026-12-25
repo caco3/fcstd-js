@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { memoryCache } from '../src/cache.js'
 import { convertStl } from '../src/convert.js'
 import { FcstdScene } from '../src/scene.js'
 import { formatOf, solidModel } from '../src/solid.js'
@@ -46,6 +47,17 @@ describe('kind of a file', () => {
 })
 
 describe('STEP', () => {
+	it('is converted once: the next time it comes from the cache', async () => {
+		const cache = memoryCache()
+		const first = await open(step, 'stool.step', { cache })
+		const second = new FcstdScene(canvas(), { cache })
+		const convert = vi.fn()
+		second._occt = async () => ({ size: 1, convert })
+		await second.load(step, { path: 'stool.step' })
+		expect(convert).not.toHaveBeenCalled()
+		expect(bounds(second)).toEqual(bounds(first))
+	})
+
 	it('shows the assembly with its names, places and colours', async () => {
 		const s = await open(step, 'CAD/stool.step')
 		expect(s.model.label).toBe('stool')
