@@ -34,11 +34,11 @@ const CSS = `
 .fcstd-ui button, .fcstd-ui select { font: inherit; color: var(--_fg); background: var(--_bg); border: 1px solid var(--_border); border-radius: calc(var(--_radius) - 2px); min-height: 32px; width: auto; margin: 0; padding: 0 12px; cursor: pointer; }
 .fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--_accent); }
 .fcstd-ui button.active { background: var(--_accent); color: var(--_accent-text); border-color: var(--_accent); }
-.fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--_accent); }
-/* Nextcloud gives every focused input the text cursor */
-.fcstd-ui input[type=checkbox], .fcstd-ui input[type=checkbox]:focus { cursor: pointer !important; }
-/* a host's styles for text fields must not stretch it (Nextcloud's do): the size of a native box, in any page */
-.fcstd-ui input[type=checkbox].fcstd-see { appearance: none !important; box-sizing: border-box !important; flex: none; width: 13px !important; min-width: 0 !important; height: 13px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 1px solid var(--_accent) !important; border-radius: 3px !important; background: linear-gradient(135deg, var(--_accent) 50%, var(--_bg) 50%) !important; }
+.fcstd-ui input[type=checkbox] { accent-color: var(--_accent); }
+/* A host's styles for text fields must not reach the checkboxes: Nextcloud's make them tall, with a margin, and give a
+   focused one the text cursor. All states have the size of a native box, so that the rows do not change height. */
+.fcstd-ui input[type=checkbox], .fcstd-ui input[type=checkbox]:focus { box-sizing: border-box !important; flex: none; width: 13px !important; min-width: 0 !important; height: 13px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; cursor: pointer !important; }
+.fcstd-ui input[type=checkbox].fcstd-see { appearance: none !important; border: 1px solid var(--_accent) !important; border-radius: 3px !important; background: linear-gradient(135deg, var(--_accent) 50%, var(--_bg) 50%) !important; }
 .fcstd-ui .fcstd-tree { position: absolute; top: 56px; right: 8px; bottom: 8px; width: min(320px, 70%); overflow: auto; padding: 6px; z-index: 1; }
 .fcstd-ui .fcstd-tree[hidden] { display: none; }
 .fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }

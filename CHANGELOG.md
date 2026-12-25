@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3 – 2026-12-25
+
+### Fixed
+
+- In Nextcloud a row of the object tree changed its height when its object was made see-through.
+
 ## 0.5.2 – 2026-12-25
 
 ### Fixed
