@@ -9,8 +9,8 @@ This is the library. Apps built on it:
 <img src="demo/screenshots/Kids%20Play%20Room.png" width="49%" alt="A play room with furniture and a slide, rendered by fcstd-js"> <img src="demo/screenshots/Brick%20Steam%20Engine.png" width="49%" alt="A brick-built steam engine with transparent parts, rendered by fcstd-js">
 
 Both pictures are rendered by this library. [demo/](demo/README.md) has these and more FreeCAD files to try, from real
-models to small ones for single features (links, arrays, linked assemblies, meshes), each pictured next to FreeCAD's own
-view of it.
+models to small ones for single features (links, arrays, assemblies, meshes, image planes, texts and dimensions), each
+pictured next to FreeCAD's own view of it.
 
 ## Use
 
@@ -73,28 +73,29 @@ npm ci
 npm run lint
 npm test                 # parser, scene and widget with the real OpenCASCADE module; the files in demo/
 npm run test:browser     # builds the widget and opens the demo files in headless Chrome (set CHROME if not found)
-npm run test:library     # a sample of FreeCAD-library, downloaded on the first run (see below)
+npm run test:library     # a sample of FreeCAD-library, about 80 MB downloaded into .cache/ on the first run
 ```
+
+[tests/](tests/README.md) says what each test covers.
 
 ## Tested against FreeCAD-library
 
-On 2026-12-25 a random sample of 120 of the 2891 `.FCStd` files of
-[FreeCAD-library](https://github.com/FreeCAD/FreeCAD-library) (revision `abe9eaf`) was opened with the state of
-`v0.2.0`: no file failed to open and no shape failed to convert. 116 showed all their objects; the other 4 hold only an
-empty body, so there is nothing to show. `npm run test:library` repeats this on the same files
-([tests/library/files.txt](tests/library/files.txt)). It downloads them once, about 80 MB, into `.cache/`, and runs in
-CI too (see [tests/](tests/README.md)). It checks reading and converting, not that each picture looks as it does in FreeCAD. Ten of the files, picked for things that are easy to break (old file versions, face
-colours, glass, a mesh, mirrored parts, an assembly, an empty body), are also compared with the bounding box FreeCAD
-gives ([tools/make-library-expected.py](tools/make-library-expected.py)).
+`npm run test:library` opens a fixed random sample of 120 of the 2891 `.FCStd` files of
+[FreeCAD-library](https://github.com/FreeCAD/FreeCAD-library) (revision `abe9eaf`,
+[list](tests/library/files.txt)): every file must open and every shape must convert. It runs in CI on every push.
 
-The automated tests use two models of that library, the emergency button and the robot control board in
-[demo/](demo/README.md#models-from-freecad-library).
+On 2026-12-25, with `v0.2.0`, 116 of the files showed all their objects; the other 4 hold only an empty body, so there is
+nothing to show. Ten of the files, picked for things that are easy to break (old file versions, face colours, glass, a
+mesh, mirrored parts, an assembly, an empty body), are also compared with the size FreeCAD gives. The test does not
+check that each picture looks as it does in FreeCAD. Details are in [tests/](tests/README.md).
 
 ## To do
 
 - [ ] Faster first load of large files. Measured: reading the file takes 0.1 to 1.5 s, the rest is OpenCASCADE
       converting the shapes (75 to 90 % of the work). Converting the biggest shapes first gave no clear gain. Coarser
       tessellation would be faster, at the cost of round shapes looking round.
+- [ ] fcstd-viewer-web: update from `v0.1.2` to the latest release, for image planes, texts, dimensions and the limit on
+      the unpacked size.
 
 Done:
 
@@ -112,7 +113,8 @@ Done:
 - [x] An assembly made with the Assembly workbench opens with its parts where FreeCAD has them.
 - [x] The document name as the tree root, like FreeCAD.
 - [x] Limits for hostile files: link and array counts, nesting depth, linked documents, conversion time.
-- [x] FreeCADViewerNC and fcstd-viewer-web use `v0.1.2` and pass a `resolve` function.
+- [x] FreeCADViewerNC and fcstd-viewer-web pass a `resolve` function, so linked documents show.
+- [x] CI uses GitHub actions that run on Node.js 24.
 
 ## Licence
 
