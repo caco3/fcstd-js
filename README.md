@@ -75,6 +75,17 @@ npm test                 # parser, scene and widget with the real OpenCASCADE mo
 npm run test:browser     # builds the widget and opens the demo files in headless Chrome (set CHROME if not found)
 ```
 
+## Tested against FreeCAD-library
+
+On 2026-12-25 a random sample of 120 of the 2891 `.FCStd` files of
+[FreeCAD-library](https://github.com/FreeCAD/FreeCAD-library) (revision `abe9eaf`) was opened with the state of
+`v0.2.0`: no file failed to open and no shape failed to convert. 116 showed all their objects; the other 4 hold only an
+empty body, so there is nothing to show. This was a one-off run that checks reading and converting, not that each
+picture looks as it does in FreeCAD.
+
+The automated tests use two models of that library, the emergency button and the robot control board in
+[demo/](demo/README.md#models-from-freecad-library).
+
 ## To do
 
 - [ ] Faster first load of large files. Measured: reading the file takes 0.1 to 1.5 s, the rest is OpenCASCADE
