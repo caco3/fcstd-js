@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 – 2026-12-25
+
+### Fixed
+
+- In Nextcloud the pointer over a clicked checkbox turned into the text cursor.
+
 ## 0.5.1 – 2026-12-25
 
 ### Fixed
