@@ -3,7 +3,7 @@
 // engine's use of `new Function` (embind) out of the page: a host with a strict Content-Security-Policy
 // (Nextcloud) then needs no 'unsafe-eval' for its pages.
 import occtimportjs from 'occt-import-js'
-import { convertBrep, convertMesh, transferables } from './convert.js'
+import { convertBrep, convertMesh, convertStep, convertStl, transferables } from './convert.js'
 
 let occt = null
 
@@ -12,9 +12,10 @@ self.onmessage = async (ev) => {
 	try {
 		let result
 		if (kind === 'mesh') result = convertMesh(buffer)
+		else if (kind === 'stl') result = convertStl(buffer)
 		else {
 			occt ??= await occtimportjs(wasmUrl ? { locateFile: () => wasmUrl } : {})
-			result = convertBrep(occt, buffer)
+			result = kind === 'step' ? convertStep(occt, buffer) : convertBrep(occt, buffer)
 		}
 		self.postMessage({ id, result }, transferables(result))
 	} catch (e) {

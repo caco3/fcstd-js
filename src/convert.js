@@ -83,3 +83,91 @@ export function convertMesh(data) {
 export function transferables(result) {
 	return [result.wires.buffer, ...result.meshes.flatMap((m) => [m.position, m.normal, m.index, m.faces, m.edges].filter(Boolean).map((a) => a.buffer))]
 }
+
+const colour = (c) => {
+	// OpenCASCADE works in linear RGB; the model holds sRGB bytes, as FreeCAD's files do
+	const srgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))
+	return c ? { r: srgb(c[0]), g: srgb(c[1]), b: srgb(c[2]) } : null
+}
+
+/**
+ * A STEP file: all of it at once, with the names, colours and structure it holds.
+ *
+ * @param {object} occt the occt-import-js module
+ * @param {Uint8Array} data content of the file
+ * @return {{success: boolean, root: {name: string, meshes: number[], children: object[]}, meshes: object[], wires: Float32Array}}
+ *   root: the structure, its "meshes" are positions in the list of meshes; each mesh is like one of convertBrep, with
+ *   name, color and faceColors
+ */
+export function convertStep(occt, data) {
+	const res = occt.ReadStepFile(data, null)
+	const meshes = (res?.success ? res.meshes : []).map((m) => {
+		const position = new Float32Array(m.attributes.position.array)
+		const index = new Uint32Array(m.index.array)
+		const g = new BufferGeometry()
+		g.setAttribute('position', new BufferAttribute(position, 3))
+		g.setIndex(new BufferAttribute(index, 1))
+		const faces = m.brep_faces || []
+		const color = colour(m.color)
+		return {
+			name: m.name || '',
+			color,
+			faceColors: faces.some((f) => f.color) ? faces.map((f) => colour(f.color) || color || { r: 204, g: 204, b: 204 }) : null,
+			position,
+			normal: m.attributes.normal ? new Float32Array(m.attributes.normal.array) : null,
+			index,
+			faces: new Uint32Array(faces.flatMap((f) => [f.first, f.last])),
+			edges: new Float32Array(position.length ? new EdgesGeometry(g, 30).attributes.position.array : 0),
+		}
+	})
+	return { success: !!res?.success && meshes.some((m) => m.position.length), root: res?.root, meshes, wires: new Float32Array() }
+}
+
+/** The corners of the triangles of a binary or text STL file, nine numbers for each; null if it is neither */
+function stlCorners(data) {
+	const dv = new DataView(data.buffer, data.byteOffset, data.byteLength)
+	const count = data.byteLength >= 84 ? dv.getUint32(80, true) : 0
+	const needed = 84 + count * 50
+	const text = new TextDecoder().decode(data.subarray(0, 6)).trimStart().startsWith('solid')
+	// binary files may start with "solid" too: their size gives them away
+	if (count && (needed === data.byteLength || (!text && needed < data.byteLength))) {
+		const out = new Float32Array(count * 9)
+		for (let i = 0; i < count; i++) {
+			// the normal stored in front is often zero or wrong: it is computed from the corners
+			for (let k = 0; k < 9; k++) out[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true)
+		}
+		return out
+	}
+	if (!text) return null
+	const values = []
+	for (const m of new TextDecoder().decode(data).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) values.push(+m[1], +m[2], +m[3])
+	return new Float32Array(values.slice(0, values.length - values.length % 9))
+}
+
+/**
+ * An STL file: one mesh without colour or structure, shaded flat.
+ *
+ * @param {Uint8Array} data content of the file
+ * @return {ReturnType<typeof convertStep>}
+ */
+export function convertStl(data) {
+	const position = stlCorners(data)
+	const wires = new Float32Array()
+	if (!position?.length || !position.every(Number.isFinite)) return { success: false, meshes: [], wires }
+	const g = new BufferGeometry()
+	g.setAttribute('position', new BufferAttribute(position, 3))
+	g.computeVertexNormals() // not indexed: one normal per triangle
+	const index = new Uint32Array(position.length / 3)
+	for (let i = 0; i < index.length; i++) index[i] = i
+	const mesh = {
+		name: '',
+		color: null,
+		faceColors: null,
+		position,
+		normal: new Float32Array(g.attributes.normal.array),
+		index,
+		faces: new Uint32Array([0, index.length / 3 - 1]),
+		edges: new Float32Array(),
+	}
+	return { success: true, root: { name: '', meshes: [0], children: [] }, meshes: [mesh], wires }
+}

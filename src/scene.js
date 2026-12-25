@@ -8,7 +8,8 @@ import { contentKey, memoryCache, persistentCache } from './cache.js'
 import { CONVERT_VERSION } from './convert.js'
 import { loadOcct } from './occt.js'
 import { rotateAbout } from './orbit.js'
-import { buildTree, parseFcstd, readShape } from './parse.js'
+import { buildTree, LIMITS, parseFcstd, readShape } from './parse.js'
+import { formatOf, solidModel } from './solid.js'
 
 /** Camera directions of the standard views (FreeCAD is Z-up). */
 export const VIEWS = {
@@ -213,20 +214,21 @@ export class FcstdScene extends EventTarget {
 	// ---- loading ----
 
 	/**
-	 * Loads a file: parses it and tessellates the objects that are visible by default
+	 * Loads a file (FCStd, STEP or STL): parses it and tessellates the objects that are visible by default
 	 * (the others when they are switched on). Dispatches "progress" ({done, total, label}) and, for an object whose shape cannot be converted, "problem" ({name, label, message}).
 	 *
 	 * Calling it again (or clear()) before it is done abandons the earlier load: that one still resolves, but adds nothing more.
 	 *
 	 * @param {ArrayBuffer|Uint8Array|Blob} buffer
 	 * @param {object} [options]
-	 * @param {string} [options.path] where the file is, for links to other files (see parseFcstd)
+	 * @param {string} [options.path] where the file is, for links to other files (see parseFcstd); its name tells a
+	 *   STL or STEP file whose content does not
 	 */
 	async load(buffer, options = {}) {
 		this.clear()
 		const generation = this._generation
 		const superseded = () => this._disposed || generation !== this._generation
-		const model = await parseFcstd(buffer, { resolve: this.options.resolve, path: options.path, limits: this.options.limits })
+		const model = await this._parse(buffer, options.path || '')
 		if (superseded()) return model
 		this.model = model
 		this.tree = buildTree(model)
@@ -269,6 +271,24 @@ export class FcstdScene extends EventTarget {
 		return model
 	}
 
+	async _parse(buffer, path) {
+		const whole = buffer instanceof Blob ? await buffer.arrayBuffer() : buffer
+		const data = ArrayBuffer.isView(whole) ? new Uint8Array(whole.buffer, whole.byteOffset, whole.byteLength) : new Uint8Array(whole)
+		const format = formatOf(data, path)
+		if (format === 'fcstd') {
+			return parseFcstd(whole, { resolve: this.options.resolve, path, limits: this.options.limits })
+		}
+		const limits = { ...LIMITS, ...this.options.limits }
+		if (data.byteLength > limits.bytes) throw new Error('the file is too large')
+		const label = path.split('/').pop() || format.toUpperCase()
+		this.dispatchEvent(new CustomEvent('progress', { detail: { done: 0, total: 1, label } }))
+		const occt = await this._occt()
+		// a copy: the worker takes over what it is given
+		const result = await occt.convert(data.slice(), format)
+		if (!result.success) throw new Error(`the ${format.toUpperCase()} file could not be read`)
+		return solidModel(result, path, limits.instances)
+	}
+
 	_occt() {
 		return loadOcct({ wasmUrl: this.options.wasmUrl })
 	}
@@ -308,7 +328,8 @@ export class FcstdScene extends EventTarget {
 				out.push({ objects: await annotation(inst.doc, leaf), matrix })
 				continue
 			}
-			const shape = await this._convert(inst.doc, leaf, occt)
+			// what comes from a STEP or STL file is converted already
+			const shape = leaf.shape || await this._convert(inst.doc, leaf, occt)
 			const look = inst.material || leaf
 			out.push({ shape, matrix, look, leaf, faces: !inst.material && leaf.faceColors, painted: inst.faces })
 		}

@@ -1,10 +1,10 @@
 # fcstd-js
 
-Read and render FreeCAD `.FCStd` files in the browser. No FreeCAD needed, no server needed!
+Read and render FreeCAD `.FCStd`, STEP and STL files in the browser. No FreeCAD needed, no server needed!
 
 This is the library. Apps built on it:
-- [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web): standalone web viewer (static files)
-- [FreeCADViewerNC](https://github.com/caco3/FreeCADViewerNC): viewer integrated in Nextcloud Files
+- [CAD Viewer 3D (web)](https://github.com/caco3/CADViewer3D-web): standalone web viewer (static files)
+- [CAD Viewer 3D](https://github.com/caco3/CADViewer3D): viewer integrated in Nextcloud Files
 
 <img src="demo/screenshots/Kids%20Play%20Room.png" width="49%" alt="A play room with furniture and a slide, rendered by fcstd-js"> <img src="demo/screenshots/Brick%20Steam%20Engine.png" width="49%" alt="A brick-built steam engine with transparent parts, rendered by fcstd-js">
 
@@ -46,6 +46,15 @@ Options of `FcstdScene` and `mountViewer` beyond the obvious:
   (default 1 GiB; a larger file is refused). Objects beyond the first two are reported as a `problem`.
 
 `parseFcstd(buffer)` and `buildTree(model)` work without rendering (they need a `DOMParser`; pass `{ DOMParser }` outside a browser).
+
+## STEP and STL
+
+`load()` also takes STEP (`.step`, `.stp`) and STL files. The kind is told by the content; give `load(buffer, { path })`
+so that the name can decide where it does not.
+
+- STEP: the assembly structure, names and colours of the file. It is converted in one piece, so a large file takes a
+  while before anything shows; a conversion is given up after ten minutes.
+- STL (binary or text): one mesh without colour or units.
 
 ## What it shows
 
@@ -94,8 +103,6 @@ check that each picture looks as it does in FreeCAD. Details are in [tests/](tes
 - [ ] Faster first load of large files. Measured: reading the file takes 0.1 to 1.5 s, the rest is OpenCASCADE
       converting the shapes (75 to 90 % of the work). Converting the biggest shapes first gave no clear gain. Coarser
       tessellation would be faster, at the cost of round shapes looking round.
-- [ ] fcstd-viewer-web: update from `v0.1.2` to the latest release, for image planes, texts, dimensions and the limit on
-      the unpacked size.
 
 Done:
 
@@ -113,7 +120,7 @@ Done:
 - [x] An assembly made with the Assembly workbench opens with its parts where FreeCAD has them.
 - [x] The document name as the tree root, like FreeCAD.
 - [x] Limits for hostile files: link and array counts, nesting depth, linked documents, conversion time.
-- [x] FreeCADViewerNC and fcstd-viewer-web pass a `resolve` function, so linked documents show.
+- [x] Both viewers pass a `resolve` function, so linked documents show.
 - [x] CI uses GitHub actions that run on Node.js 24.
 
 ## Licence

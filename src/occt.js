@@ -2,8 +2,11 @@
 
 let client = null
 
-/** A conversion that takes longer than this is given up: a damaged shape can keep OpenCASCADE busy for ever */
-const TIMEOUT = 120000
+/**
+ * A conversion that takes longer than this is given up: a damaged shape can keep OpenCASCADE busy for ever.
+ * Long enough for a large STEP file, which is converted in one piece.
+ */
+const TIMEOUT = 600000
 
 class Slot {
 	constructor(wasmUrl, retire) {
@@ -69,7 +72,7 @@ class OcctClient {
 	 * Converts a BREP file (see convertBrep).
 	 *
 	 * @param {Uint8Array} data the .brp or .bms content (transferred to the worker, do not reuse)
-	 * @param {'brep'|'mesh'} [kind]
+	 * @param {'brep'|'mesh'|'step'|'stl'} [kind] brep and mesh: one shape out of an FCStd file; step and stl: a whole file
 	 * @return {Promise<{success: boolean, meshes: object[], wires: Float32Array}>}
 	 */
 	convert(data, kind = 'brep') {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 – 2026-12-25
+
+### Added
+
+- STEP files (assembly structure, names, colours) and STL files (binary and text) are shown.
+
+### Changed
+
+- A conversion is given up after ten minutes instead of two, for large STEP files.
+
 ## 0.2.1 – 2026-12-25
 
 ### Added

@@ -61,7 +61,7 @@ describe('a worker in trouble', () => {
 			const p = await pool()
 			const stuck = p.convert(new Uint8Array(1))
 			const failed = expect(stuck).rejects.toThrow('took too long')
-			await vi.advanceTimersByTimeAsync(120000)
+			await vi.advanceTimersByTimeAsync(600000)
 			await failed
 			expect(workers[0].terminated).toBe(true)
 			const next = p.convert(new Uint8Array(1))

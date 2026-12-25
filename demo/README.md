@@ -49,5 +49,5 @@ Written by FreeCAD with [tools/make-freecad-demos.py](../tools/make-freecad-demo
 viewing directions are set in [tests/ui/smoke.js](../tests/ui/smoke.js). Lighting, edge lines and the background differ
 between the two programs.
 
-To look around yourself, open a file in [fcstd-viewer-web](https://github.com/caco3/fcstd-viewer-web) (the linked assembly
+To look around yourself, open a file in [CAD Viewer 3D (web)](https://github.com/caco3/CADViewer3D-web) (the linked assembly
 needs a `resolve` function there first).

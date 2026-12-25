@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What FcstdScene needs outside a browser. The test file mocks WebGLRenderer and the worker pool with these.
 import { createRequire } from 'node:module'
-import { convertBrep, convertMesh } from '../../src/convert.js'
+import { convertBrep, convertMesh, convertStep, convertStl } from '../../src/convert.js'
 
 export class FakeRenderer {
 	setPixelRatio() {}
@@ -20,8 +20,9 @@ export function loadOcct() {
 		async convert(data, kind) {
 			conversions.count++
 			if (kind === 'mesh') return convertMesh(data)
+			if (kind === 'stl') return convertStl(data)
 			occt ??= createRequire(process.cwd() + '/package.json')('occt-import-js')()
-			return convertBrep(await occt, data)
+			return kind === 'step' ? convertStep(await occt, data) : convertBrep(await occt, data)
 		},
 	}
 }
