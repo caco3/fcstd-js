@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 – 2026-12-25
+
+### Fixed
+
+- The box of a see-through object was stretched by the input styles of a host page such as Nextcloud.
+
 ## 0.5.0 – 2026-12-25
 
 ### Added

@@ -35,7 +35,8 @@ const CSS = `
 .fcstd-ui button:hover, .fcstd-ui select:hover { border-color: var(--_accent); }
 .fcstd-ui button.active { background: var(--_accent); color: var(--_accent-text); border-color: var(--_accent); }
 .fcstd-ui input[type=checkbox] { margin: 0; accent-color: var(--_accent); }
-.fcstd-ui input[type=checkbox].fcstd-see { appearance: none; width: 13px; height: 13px; border: 1px solid var(--_accent); border-radius: 2px; background: linear-gradient(135deg, var(--_accent) 50%, transparent 50%); }
+/* a host's styles for text fields must not stretch it (Nextcloud's do): the size of a native box, in any page */
+.fcstd-ui input[type=checkbox].fcstd-see { appearance: none !important; box-sizing: border-box !important; flex: none; width: 13px !important; min-width: 0 !important; height: 13px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 1px solid var(--_accent) !important; border-radius: 3px !important; background: linear-gradient(135deg, var(--_accent) 50%, var(--_bg) 50%) !important; }
 .fcstd-ui .fcstd-tree { position: absolute; top: 56px; right: 8px; bottom: 8px; width: min(320px, 70%); overflow: auto; padding: 6px; z-index: 1; }
 .fcstd-ui .fcstd-tree[hidden] { display: none; }
 .fcstd-ui .fcstd-tree ul { list-style: none; margin: 0; padding: 0; }
