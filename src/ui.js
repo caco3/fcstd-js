@@ -155,16 +155,18 @@ export function mountViewer(container, options = {}) {
 		for (const [name, entry] of rows) paint(entry, lookOf([name]))
 		if (docRow) paint(docRow, lookOf(roots))
 	}
-	// a click goes from shown to see-through to hidden; from anything else back to shown
+	// a click goes from solid to see-through to hidden; from anything else back to solid
 	const nextLook = async (names) => {
 		const look = lookOf(names)
 		if (look === 'on' && names.some((n) => scene.transparency(n) !== null)) {
 			// also brings it into view where a part around it is hidden
 			for (const n of names) await scene.setVisible(n, true)
 			for (const n of names) scene.setTransparent(n, true)
+		} else if (look === 'see' || look === 'on') {
+			for (const n of names) await scene.setVisible(n, false)
 		} else {
 			for (const n of names) scene.setTransparent(n, false)
-			for (const n of names) await scene.setVisible(n, look !== 'see' && look !== 'on')
+			for (const n of names) await scene.setVisible(n, true)
 		}
 		refreshChecks()
 	}
@@ -238,7 +240,11 @@ export function mountViewer(container, options = {}) {
 		const { done, total, label } = e.detail
 		// a conversion problem stays visible after the progress note ends
 		if (label) showNote(fmt(L.preparing, { label, done: done + 1, total }))
-		else showNote(problem, !!problem)
+		else {
+			showNote(problem, !!problem)
+			// what the file has see-through is known once it is converted
+			refreshChecks()
+		}
 	})
 	scene.addEventListener('problem', (e) => {
 		problem = fmt(L.convertFailed, e.detail)

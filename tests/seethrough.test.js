@@ -26,7 +26,7 @@ async function mount() {
 }
 
 describe('the box of an object', () => {
-	it('goes from shown to see-through to hidden and back', async () => {
+	it('goes from solid to see-through to hidden and back', async () => {
 		const { boxes, look, materials } = await mount()
 		const [document_] = boxes
 		expect(look(document_)).toBe('on')
@@ -35,7 +35,6 @@ describe('the box of an object', () => {
 		expect(materials().every((m) => m.transparent && m.opacity === 0.25 && !m.depthWrite)).toBe(true)
 		document_.click()
 		await vi.waitFor(() => expect(look(document_)).toBe('off'))
-		expect(materials().some((m) => m.transparent)).toBe(false)
 		document_.click()
 		await vi.waitFor(() => expect(boxes.map(look)).toEqual(boxes.map(() => 'on')))
 		expect(materials().every((m) => !m.transparent && m.opacity === 1 && m.depthWrite)).toBe(true)
@@ -50,7 +49,24 @@ describe('the box of an object', () => {
 		await vi.waitFor(() => expect(look(boxes[0])).toBe('off'))
 	})
 
-	it('shows a container as mixed where its objects differ, and then shows all as in the file', async () => {
+	it('starts see-through where the file says so, and is solid when shown as such', async () => {
+		const { ui, boxes, look, materials } = await mount()
+		// as a file with a transparency of 60 % would be
+		for (const m of materials()) Object.assign(m, { transparent: true, opacity: 0.4 })
+		ui.scene.dispatchEvent(new CustomEvent('progress', { detail: { done: 1, total: 1, label: '' } }))
+		expect(look(boxes[0])).toBe('see')
+		boxes[0].click()
+		await vi.waitFor(() => expect(look(boxes[0])).toBe('off'))
+		boxes[0].click()
+		await vi.waitFor(() => expect(look(boxes[0])).toBe('on'))
+		expect(materials().every((m) => !m.transparent && m.opacity === 1 && m.depthWrite)).toBe(true)
+		boxes[0].click()
+		await vi.waitFor(() => expect(look(boxes[0])).toBe('see'))
+		// the file's own transparency, not more
+		expect(materials().every((m) => m.transparent && m.opacity === 0.4)).toBe(true)
+	})
+
+	it('shows a container as mixed where its objects differ, and then shows all solid', async () => {
 		const { boxes, look, materials } = await mount()
 		const leaf = boxes.at(-1)
 		leaf.click()

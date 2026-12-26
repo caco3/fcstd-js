@@ -21,6 +21,8 @@ things look is therefore only checked by the browser test and by eye.
 | `tessellate.test.js` | converting the shapes of the small test file |
 | `scene.test.js` | loading and showing, without WebGL |
 | `solid.test.js` | STEP and STL files |
+| `threemf.test.js` | 3MF files |
+| `seethrough.test.js` | the box of an object: shown, see-through, hidden |
 | `annotate.test.js` | image planes, texts, dimensions; the limit on the unpacked size |
 | `demo.test.js` | the files in [demo/](../demo/README.md), with placements compared with FreeCAD's |
 | `security.test.js` | files made to harm |

@@ -238,7 +238,7 @@ export class FcstdScene extends EventTarget {
 			const group = new THREE.Group()
 			group.name = obj.name
 			this.root.add(group)
-			this.items.set(obj.name, { obj, group, loaded: false, own: !!obj.visible, see: false })
+			this.items.set(obj.name, { obj, group, loaded: false, own: !!obj.visible, see: null })
 		}
 		this._applyVisibility()
 		this.dispatchEvent(new CustomEvent('tree', { detail: this.tree }))
@@ -403,7 +403,10 @@ export class FcstdScene extends EventTarget {
 			const used = [...new Set(geometry.groups.map((g) => g.materialIndex))]
 			for (const g of geometry.groups) g.materialIndex = used.indexOf(g.materialIndex)
 			const mats = used.map((i) => materials[i])
-			add(new THREE.Mesh(geometry, mats.length === 1 ? mats[0] : mats), matrix)
+			const mesh = new THREE.Mesh(geometry, mats.length === 1 ? mats[0] : mats)
+			// image planes and the like are not, their materials stay as they are
+			mesh.userData.isSurface = true
+			add(mesh, matrix)
 		}
 		const addEdges = (positions, matrix) => {
 			if (!positions.length) return
@@ -449,7 +452,7 @@ export class FcstdScene extends EventTarget {
 			const draws = await this._draws(it, occt)
 			if (this._disposed || this.items.get(it.obj.name) !== it) return
 			this._build(it, draws)
-			if (it.see) this._opacity(it)
+			if (it.see !== null) this._opacity(it)
 		} catch (e) {
 			if (this.items.get(it.obj.name) !== it) return
 			this._failed(it, e.message || String(e))
@@ -586,23 +589,37 @@ export class FcstdScene extends EventTarget {
 		return it.obj.hasShape ? [it] : it.obj.group.flatMap((c) => this._shapes(c, done))
 	}
 
+	/** The meshes of an item's shape. */
+	_surfaces(it) {
+		const out = []
+		it.group.traverse((o) => o.userData.isSurface && out.push(o))
+		return out
+	}
+
+	/** Whether an item is see-through: as chosen, else as the file has it. */
+	_seeThrough(it) {
+		if (it.see !== null) return it.see
+		const materials = this._surfaces(it).flatMap((o) => [].concat(o.material))
+		return materials.length > 0 && materials.every((m) => m.transparent)
+	}
+
 	/**
-	 * @return {true|false|'mixed'|null} whether what is shown of an object has been made see-through; null where there
-	 *   are no surfaces that could be, as with a sketch
+	 * @return {true|false|'mixed'|null} whether what is shown of an object is see-through, by the file or as chosen;
+	 *   null where there are no surfaces that could be, as with a sketch
 	 */
 	transparency(name) {
 		// what is not converted yet may have surfaces
-		const all = this._shapes(name).filter((it) => !it.loaded || it.group.getObjectByProperty('isMesh', true))
+		const all = this._shapes(name).filter((it) => !it.loaded || this._surfaces(it).length)
 		if (!all.length) return null
 		const shown = all.filter((it) => this.state(it.obj.name))
-		const see = (shown.length ? shown : all).map((it) => it.see)
+		const see = (shown.length ? shown : all).map((it) => this._seeThrough(it))
 		if (see.every((s) => !s)) return false
 		return see.every(Boolean) ? true : 'mixed'
 	}
 
 	/**
-	 * Makes an object, or everything in a container, see-through, or gives it back the look of the file. Only the
-	 * view changes.
+	 * Makes an object, or everything in a container, see-through or solid, whatever the file says. One that the file
+	 * has see-through is shown with the file's transparency. Only the view changes.
 	 */
 	setTransparent(name, on) {
 		for (const it of this._shapes(name)) {
@@ -614,16 +631,13 @@ export class FcstdScene extends EventTarget {
 	}
 
 	_opacity(it) {
-		it.group.traverse((o) => {
-			if (!o.isMesh) return
-			for (const m of [].concat(o.material)) {
-				const file = m.userData.file ??= { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite }
-				// what the file has even more transparent stays so
-				const next = it.see ? { opacity: Math.min(file.opacity, SEE_THROUGH), transparent: true, depthWrite: false } : file
-				if (m.transparent !== next.transparent) m.needsUpdate = true
-				Object.assign(m, next)
-			}
-		})
+		for (const m of this._surfaces(it).flatMap((o) => [].concat(o.material))) {
+			const file = m.userData.file ??= { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite }
+			let next = { opacity: 1, transparent: false, depthWrite: true }
+			if (it.see) next = file.transparent ? file : { opacity: SEE_THROUGH, transparent: true, depthWrite: false }
+			if (m.transparent !== next.transparent) m.needsUpdate = true
+			Object.assign(m, next)
+		}
 	}
 
 	/** Selects (highlights) an object, or clears the selection with null. Selecting it again deselects. */

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.4 – 2026-12-26
+
+### Fixed
+
+- Objects that are transparent in the file start as see-through in the tree, keep that transparency in this state, and are
+  solid when shown as solid.
+
 ## 0.5.3 – 2026-12-25
 
 ### Fixed
